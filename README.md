@@ -19,6 +19,8 @@ A public GitHub Pages landing page for Michael Brandon Falk's other public GitHu
 - Iconik Locator
 - ElevenLabs Lite Caption Maker
 - GitHub Snapshot Backup Lite
+- Little Brain
+- Amazon Carousel Updater
 
 ## GitHub Pages
 
