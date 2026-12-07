@@ -54,13 +54,10 @@
 
       h1 {
         margin: 0;
+        color: #000;
         font-size: 72px;
         line-height: 1.02;
         letter-spacing: 0;
-      }
-
-      h1 span {
-        color: var(--teal);
       }
 
       .intro {
@@ -142,6 +139,67 @@
         margin: 0;
       }
 
+      .platform-filter {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 12px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .platform-filter[hidden] {
+        display: none;
+      }
+
+      .platform-button {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        place-items: center;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      .platform-button:hover,
+      .platform-button[aria-pressed="true"] {
+        background: var(--teal-soft);
+        border-color: var(--teal);
+      }
+
+      .platform-button img {
+        display: block;
+        width: 18px;
+        height: 18px;
+      }
+
+      .recent {
+        margin-bottom: 24px;
+      }
+
+      .recent h2 {
+        margin-bottom: 10px;
+        font-size: 20px;
+      }
+
+      .recent-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 20px;
+      }
+
+      .recent-links a {
+        color: var(--teal);
+        font-weight: 700;
+        text-underline-offset: 3px;
+      }
+
       .suite-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -167,13 +225,13 @@
       }
 
       .card:hover,
-      .card:focus-visible {
+      .card:has(.card-link:focus-visible) {
         border-color: #89b7ab;
         box-shadow: 0 12px 28px rgba(23, 43, 41, 0.12);
         transform: translateY(-3px);
       }
 
-      .card:focus-visible {
+      .card:has(.card-link:focus-visible) {
         outline: 3px solid var(--teal);
         outline-offset: 3px;
       }
@@ -260,6 +318,14 @@
         color: var(--teal);
         font-size: 14px;
         font-weight: 800;
+        text-decoration: none;
+      }
+
+      .card-link::after {
+        position: absolute;
+        inset: 0;
+        border-radius: 36px;
+        content: "";
       }
 
       .card-link svg {
@@ -272,7 +338,7 @@
         flex: 0 0 auto;
         align-items: center;
         justify-content: flex-end;
-        gap: 7px;
+        gap: 2px;
       }
 
       .platforms img {
@@ -350,7 +416,7 @@
         }
 
         .card:hover,
-        .card:focus-visible {
+        .card:has(.card-link:focus-visible) {
           transform: none;
         }
       }
@@ -360,7 +426,7 @@
     <main class="page">
       <section class="hero" aria-labelledby="page-title">
         <div>
-          <h1 id="page-title">Mikey's <span>Sweet Suite</span></h1>
+          <h1 id="page-title">Mikey's Sweet Suite</h1>
           <p class="intro">
             One sweet suite where you can find some small tools that make repeat work faster.
           </p>
@@ -379,55 +445,65 @@
           </div>
         </div>
 
+        <div class="platform-filter" role="group" aria-label="Filter by platform" hidden>
+          <span>Platforms</span>
+        </div>
         <p class="search-status" role="status"></p>
+        <section class="recent" aria-labelledby="recent-title">
+          <h2 id="recent-title">Recently added</h2>
+          <div class="recent-links">
+            <a href="https://michaelbrandonfalk.github.io/little-brain/">Little Brain</a>
+            <a href="https://michaelbrandonfalk.github.io/Amazon-Carousel-Updater/">Amazon Carousel Updater</a>
+          </div>
+        </section>
         <div class="suite-grid" id="app-list">
-          <a class="card" href="https://michaelbrandonfalk.github.io/UltimateAvailMaker/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/ultimate-avail-maker.png" alt="">
               </span>
               <span class="badge">Avails</span>
             </div>
-            <h3>Ultimate Avail Maker</h3>
+            <h3 id="app-1">Ultimate Avail Maker</h3>
             <p>Create platform-ready availability sheets for Standard EMA and YouTube workflows.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/UltimateAvailMaker/" aria-labelledby="app-1">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS and the web">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/web.svg" alt="" title="Web app">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/NameEverythingBetter/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/name-everything-better.png" alt="">
               </span>
               <span class="badge">Naming</span>
             </div>
-            <h3>Name Everything Better</h3>
+            <h3 id="app-2">Name Everything Better</h3>
             <p>Use naming helpers and conventions for cleaner video assets, art files, and package paths.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/NameEverythingBetter/" aria-labelledby="app-2">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS and the web">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/web.svg" alt="" title="Web app">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/description-shortener/#downloads">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/description-shortener.png" alt="">
               </span>
               <span class="badge">Writing</span>
             </div>
-            <h3>Description Shortener</h3>
+            <h3 id="app-3">Description Shortener</h3>
             <p>Shorten descriptions to a chosen character limit while keeping the essential meaning intact.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/description-shortener/#downloads" aria-labelledby="app-3">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS, Windows, Linux, and the web">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/windows.svg" alt="" title="Windows">
@@ -435,233 +511,233 @@
                 <img src="assets/platforms/web.svg" alt="" title="Web app">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/Subtitle-Converter/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/subtitle-converter.png" alt="">
               </span>
               <span class="badge">Captions</span>
             </div>
-            <h3>Subtitle Converter</h3>
+            <h3 id="app-4">Subtitle Converter</h3>
             <p>Convert subtitle files between common caption formats from a browser-friendly tool page.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/Subtitle-Converter/" aria-labelledby="app-4">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS, Windows, and the web">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/windows.svg" alt="" title="Windows">
                 <img src="assets/platforms/web.svg" alt="" title="Web app">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/Find-That-Text/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/find-that-text.png" alt="">
               </span>
               <span class="badge">OCR</span>
             </div>
-            <h3>Find That Text</h3>
+            <h3 id="app-5">Find That Text</h3>
             <p>Find and rank visible screen-text moments in video for subtitle and localization review.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/Find-That-Text/" aria-labelledby="app-5">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS, Windows, and Linux">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/windows.svg" alt="" title="Windows">
                 <img src="assets/platforms/linux.svg" alt="" title="Linux">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/S3-Organizer/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/s3-organizer.png" alt="">
               </span>
               <span class="badge">Downloads</span>
             </div>
-            <h3>S3 Organizer Downloads</h3>
+            <h3 id="app-6">S3 Organizer Downloads</h3>
             <p>Find current S3 Organizer app downloads and supporting release notes in one place.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/S3-Organizer/" aria-labelledby="app-6">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS and Windows">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/windows.svg" alt="" title="Windows">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/CussBuster2000/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/cuss-buster-2000.png" alt="">
               </span>
               <span class="badge">Cleanup</span>
             </div>
-            <h3>Cuss Buster 2000</h3>
+            <h3 id="app-7">Cuss Buster 2000</h3>
             <p>Check and clean text with a lightweight page built for fast review passes.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/CussBuster2000/" aria-labelledby="app-7">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS, Windows, and the web">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/windows.svg" alt="" title="Windows">
                 <img src="assets/platforms/web.svg" alt="" title="Web app">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/TE-Tool/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/te-tool.png" alt="">
               </span>
               <span class="badge">TE</span>
             </div>
-            <h3>TE Tool Downloads</h3>
+            <h3 id="app-8">TE Tool Downloads</h3>
             <p>Open the TE Tool download page with install notes and task-specific documentation.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/TE-Tool/" aria-labelledby="app-8">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/te-tool-iconik-lite-version/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/te-tool-iconik-lite.png" alt="">
               </span>
               <span class="badge">TE</span>
             </div>
-            <h3>TE Tool - Iconik Lite Version</h3>
+            <h3 id="app-9">TE Tool - Iconik Lite Version</h3>
             <p>Run lightweight technical metadata checks on S3-hosted and Iconik-managed videos.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/te-tool-iconik-lite-version/" aria-labelledby="app-9">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS and the web">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/web.svg" alt="" title="Web app">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/Local-File-Renamer/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/local-file-renamer.png" alt="">
               </span>
               <span class="badge">Files</span>
             </div>
-            <h3>Local File Renamer</h3>
+            <h3 id="app-10">Local File Renamer</h3>
             <p>Batch-rename local files with a focused tool page for controlled cleanup work.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/Local-File-Renamer/" aria-labelledby="app-10">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/rally-connect-input-csv-maker-downloads/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/rally-connect-input-csv-maker.png" alt="">
               </span>
               <span class="badge">Rally</span>
             </div>
-            <h3>Rally Connect Input CSV Maker</h3>
+            <h3 id="app-11">Rally Connect Input CSV Maker</h3>
             <p>Download the Rally Connect CSV maker, mapping guides, and reference spreadsheets.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/rally-connect-input-csv-maker-downloads/" aria-labelledby="app-11">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/HISTI/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/histi.png" alt="">
               </span>
               <span class="badge">Tool</span>
             </div>
-            <h3>HISTI V1.7</h3>
+            <h3 id="app-12">HISTI V1.7</h3>
             <p>Open the HISTI landing page for the current browser-hosted helper tool.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/HISTI/" aria-labelledby="app-12">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS and the web">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/web.svg" alt="" title="Web app">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/iconik-locator/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/iconik-locator.png" alt="">
               </span>
               <span class="badge">Forked</span>
             </div>
-            <h3>Iconik Locator</h3>
+            <h3 id="app-13">Iconik Locator</h3>
             <p>Paste an iconik link and look up the matching S3 path from a simple public page.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/iconik-locator/" aria-labelledby="app-13">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/11Labs_LiteCaptionMaker/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/elevenlabs-symbol.svg" alt="">
               </span>
               <span class="badge">Captions</span>
             </div>
-            <h3>ElevenLabs Lite Caption Maker</h3>
+            <h3 id="app-14">ElevenLabs Lite Caption Maker</h3>
             <p>Turn ElevenLabs Scribe output into cleaner caption files with app, CLI, and browser options.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/11Labs_LiteCaptionMaker/" aria-labelledby="app-14">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS and the web">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/web.svg" alt="" title="Web app">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/github-snapshot-backup-lite/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/github-snapshot-backup-lite.svg" alt="">
               </span>
               <span class="badge">Backup</span>
             </div>
-            <h3>GitHub Snapshot Backup Lite</h3>
+            <h3 id="app-15">GitHub Snapshot Backup Lite</h3>
             <p>Download and review the lightweight utility for keeping regular snapshots of GitHub repositories.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/github-snapshot-backup-lite/" aria-labelledby="app-15">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/little-brain/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/little-brain.png" alt="">
               </span>
               <span class="badge">Wellbeing</span>
             </div>
-            <h3>Little Brain</h3>
+            <h3 id="app-16">Little Brain</h3>
             <p>Get gentle reminders to rest your eyes and take breaks while you work.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/little-brain/" aria-labelledby="app-16">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS, Windows, Linux Mint, and the web">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/windows.svg" alt="" title="Windows">
@@ -669,62 +745,62 @@
                 <img src="assets/platforms/web.svg" alt="" title="Web app">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://michaelbrandonfalk.github.io/Amazon-Carousel-Updater/">
+          <article class="card">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
                 <img src="assets/icons/amazon-carousel-updater.png" alt="">
               </span>
               <span class="badge">Storefront</span>
             </div>
-            <h3>Amazon Carousel Updater</h3>
+            <h3 id="app-17">Amazon Carousel Updater</h3>
             <p>Update Amazon Slate storefront carousels from a weekly spreadsheet using the app's built-in browser.</p>
             <span class="card-footer">
-              <span class="card-link">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://michaelbrandonfalk.github.io/Amazon-Carousel-Updater/" aria-labelledby="app-17">Open site <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on macOS, Windows, and Linux Mint">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/windows.svg" alt="" title="Windows">
                 <img src="assets/platforms/linux.svg" alt="" title="Linux Mint">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://github.com/MichaelBrandonFalk/Chrome-Terminal-Script-to-Copy-Slack-Message-Text">
+          <article class="card">
             <div class="card-top">
               <span class="icon wordmark github" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none"><path d="M9 19c-4.2 1.3-4.2-2-6-2.4M15 22v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.7-1.4 5.7-6.2 0-1.4-.5-2.6-1.3-3.5.1-.3.6-1.8-.1-3.5 0 0-1.1-.3-3.6 1.3a12.3 12.3 0 0 0-6.4 0C6.3 3 5.2 3.3 5.2 3.3c-.7 1.7-.2 3.2-.1 3.5-.8.9-1.3 2.1-1.3 3.5 0 4.8 2.9 5.9 5.7 6.2-.4.4-.6.8-.6 1.6V22" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </span>
               <span class="badge">Repo</span>
             </div>
-            <h3>Chrome Terminal Script to Copy Slack Message Text</h3>
+            <h3 id="app-18">Chrome Terminal Script to Copy Slack Message Text</h3>
             <p>Repository for the Chrome DevTools script that captures Slack message text.</p>
             <span class="card-footer">
-              <span class="card-link">Open repo <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://github.com/MichaelBrandonFalk/Chrome-Terminal-Script-to-Copy-Slack-Message-Text" aria-labelledby="app-18">Open repo <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Runs in Chrome on macOS, Windows, and Linux">
                 <img src="assets/platforms/apple.svg" alt="" title="macOS">
                 <img src="assets/platforms/windows.svg" alt="" title="Windows">
                 <img src="assets/platforms/linux.svg" alt="" title="Linux">
               </span>
             </span>
-          </a>
+          </article>
 
-          <a class="card" href="https://github.com/MichaelBrandonFalk">
+          <article class="card">
             <div class="card-top">
               <span class="icon wordmark github" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none"><path d="M9 19c-4.2 1.3-4.2-2-6-2.4M15 22v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.7-1.4 5.7-6.2 0-1.4-.5-2.6-1.3-3.5.1-.3.6-1.8-.1-3.5 0 0-1.1-.3-3.6 1.3a12.3 12.3 0 0 0-6.4 0C6.3 3 5.2 3.3 5.2 3.3c-.7 1.7-.2 3.2-.1 3.5-.8.9-1.3 2.1-1.3 3.5 0 4.8 2.9 5.9 5.7 6.2-.4.4-.6.8-.6 1.6V22" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </span>
               <span class="badge">Profile</span>
             </div>
-            <h3>Full GitHub Profile</h3>
+            <h3 id="app-19">Full GitHub Profile</h3>
             <p>Browse the rest of the public utilities, experiments, and project repositories.</p>
             <span class="card-footer">
-              <span class="card-link">Open profile <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <a class="card-link" href="https://github.com/MichaelBrandonFalk" aria-labelledby="app-19">Open profile <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
               <span class="platforms" role="img" aria-label="Available on the web">
                 <img src="assets/platforms/web.svg" alt="" title="Web">
               </span>
             </span>
-          </a>
+          </article>
         </div>
       </section>
 
@@ -737,8 +813,44 @@
       const query = document.querySelector("#app-query");
       const clear = document.querySelector("#clear-search");
       const status = document.querySelector(".search-status");
+      const recent = document.querySelector(".recent");
+      const platformFilter = document.querySelector(".platform-filter");
+      const platformNames = { apple: "macOS", windows: "Windows", linux: "Linux", web: "Web" };
+      const platformButtons = [];
+      let activePlatform = "";
+
+      function addPlatformButton(container, platform, icon) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "platform-button";
+        button.title = "Filter by " + (icon.title || platformNames[platform]);
+        button.setAttribute("aria-label", button.title);
+        button.setAttribute("aria-controls", "app-list");
+        button.append(icon);
+        container.append(button);
+        platformButtons.push({ button, platform });
+        button.addEventListener("click", () => {
+          activePlatform = activePlatform === platform ? "" : platform;
+          filterApps();
+        });
+      }
+
+      for (const platform of Object.keys(platformNames)) {
+        const icon = new Image();
+        icon.src = "assets/platforms/" + platform + ".svg";
+        icon.alt = "";
+        addPlatformButton(platformFilter, platform, icon);
+      }
+
       const apps = Array.from(document.querySelectorAll("#app-list .card"), (card) => ({
         card,
+        platforms: Array.from(card.querySelectorAll(".platforms img"), (icon) => {
+          const group = icon.parentElement;
+          group.setAttribute("role", "group");
+          const platform = icon.getAttribute("src").split("/").pop().replace(".svg", "");
+          addPlatformButton(group, platform, icon);
+          return platform;
+        }),
         text: Array.from(card.querySelectorAll("h3, p"), (part) => part.textContent)
           .join(" ").toLowerCase(),
       }));
@@ -747,18 +859,24 @@
         const terms = query.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
         let matches = 0;
 
-        for (const { card, text } of apps) {
-          card.hidden = !terms.every((term) => text.includes(term));
+        for (const { card, text, platforms } of apps) {
+          const matchesPlatform = !activePlatform || platforms.includes(activePlatform);
+          card.hidden = !matchesPlatform || !terms.every((term) => text.includes(term));
           if (!card.hidden) matches++;
         }
 
+        for (const { button, platform } of platformButtons) {
+          button.setAttribute("aria-pressed", String(platform === activePlatform));
+        }
+        recent.hidden = terms.length > 0 || Boolean(activePlatform);
         clear.hidden = query.value.length === 0;
-        if (terms.length === 0) {
+        if (terms.length === 0 && !activePlatform) {
           status.textContent = "";
         } else if (matches === 0) {
-          status.textContent = "No matching apps. Try a different search.";
+          status.textContent = "No matching apps.";
         } else {
-          status.textContent = matches === 1 ? "1 matching app" : `${matches} matching apps`;
+          const result = matches === 1 ? "1 matching app" : `${matches} matching apps`;
+          status.textContent = activePlatform ? result + " · " + platformNames[activePlatform] : result;
         }
       }
 
@@ -770,6 +888,7 @@
       });
       filterApps();
       search.hidden = false;
+      platformFilter.hidden = false;
     </script>
   </body>
 </html>
