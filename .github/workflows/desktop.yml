@@ -37,7 +37,9 @@ jobs:
         shell: bash
         run: |
           ditto -x -k dist/*.zip "$RUNNER_TEMP/suite"
-          "$RUNNER_TEMP/suite/Mikey's Sweet Suite.app/Contents/MacOS/Mikey's Sweet Suite" --self-test
+          bundle="$RUNNER_TEMP/suite/Mikey's Sweet Suite.app"
+          codesign --verify --deep --strict --verbose=2 "$bundle"
+          "$bundle/Contents/MacOS/Mikey's Sweet Suite" --self-test
       - name: Smoke-test installed Windows app
         if: runner.os == 'Windows'
         shell: pwsh

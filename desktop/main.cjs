@@ -11,6 +11,7 @@ const bundledAssets = app.isPackaged ? path.join(process.resourcesPath, "suite-a
 const assets = new Map(catalog.filter((entry) => entry.icon).map(({ icon }) => [
   `suite-assets://icons/${icon}`, path.join(bundledAssets, "icons", icon),
 ]));
+assets.set("suite-assets://icons/sweet-suite.png", path.join(bundledAssets, "icons", "sweet-suite.png"));
 protocol.registerSchemesAsPrivileged([{ scheme: "suite-assets", privileges: { standard: true, secure: true } }]);
 
 let window;

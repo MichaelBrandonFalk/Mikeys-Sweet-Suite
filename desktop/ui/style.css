@@ -18,7 +18,7 @@ button:disabled { opacity: .65; cursor: wait; }
 :focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
 .sidebar { background: #e2f0e9; border-right: 1px solid var(--line); padding: 22px 14px; display: flex; flex-direction: column; gap: 24px; }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; }
-.brand span { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; background: var(--teal); color: white; border-radius: 8px; }
+.brand img { display: block; width: 36px; height: 36px; flex: 0 0 auto; object-fit: contain; }
 nav { display: grid; gap: 4px; }
 nav button { display: flex; justify-content: space-between; background: transparent; border-color: transparent; text-align: left; }
 nav button[aria-current] { background: var(--surface); color: var(--teal); font-weight: 700; }
