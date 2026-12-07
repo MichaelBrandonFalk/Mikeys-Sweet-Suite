@@ -17,8 +17,7 @@
         --paper: #edf6f2;
         --panel: #ffffff;
         --teal: #116457;
-        --berry: #883552;
-        --berry-soft: #faedf2;
+        --teal-soft: #e1f2eb;
         --shadow: 0 5px 18px rgba(23, 43, 41, 0.07);
       }
 
@@ -61,7 +60,7 @@
       }
 
       h1 span {
-        color: var(--berry);
+        color: var(--teal);
       }
 
       .intro {
@@ -87,12 +86,60 @@
         letter-spacing: 0;
       }
 
-      .section-heading p {
-        max-width: 460px;
-        margin: 0;
+      .app-search {
+        width: min(100%, 320px);
+      }
+
+      .app-search label {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .search-field {
+        display: flex;
+        overflow: hidden;
+        border: 1px solid #89b7ab;
+        border-radius: 16px;
+        background: var(--panel);
+      }
+
+      .search-field input,
+      .search-field button {
+        min-height: 44px;
+        padding: 0 12px;
+        color: var(--ink);
+        background: transparent;
+        border: 0;
+        font: inherit;
+      }
+
+      .search-field input {
+        flex: 1;
+        min-width: 0;
+        border-radius: 15px 0 0 15px;
+      }
+
+      .search-field button {
+        color: var(--teal);
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .search-field :focus-visible {
+        outline: 2px solid var(--teal);
+        outline-offset: -3px;
+      }
+
+      .search-status {
+        margin: 0 0 12px;
         color: var(--muted);
-        font-size: 15px;
-        line-height: 1.55;
+        font-size: 14px;
+      }
+
+      .search-status:empty {
+        margin: 0;
       }
 
       .suite-grid {
@@ -108,11 +155,15 @@
         min-height: 224px;
         padding: 20px;
         border: 1px solid var(--line);
-        border-radius: 24px;
+        border-radius: 36px;
         background: var(--panel);
         box-shadow: var(--shadow);
         text-decoration: none;
         transition: transform 170ms ease, box-shadow 170ms ease, border-color 170ms ease;
+      }
+
+      .card[hidden] {
+        display: none;
       }
 
       .card:hover,
@@ -172,8 +223,8 @@
       .badge {
         padding: 5px 8px;
         border-radius: 999px;
-        background: var(--berry-soft);
-        color: var(--berry);
+        background: var(--teal-soft);
+        color: var(--teal);
         font-size: 12px;
         font-weight: 800;
         text-transform: uppercase;
@@ -319,9 +370,17 @@
       <section aria-labelledby="pages-title">
         <div class="section-heading">
           <h2 id="pages-title">The List</h2>
+          <div class="app-search" hidden>
+            <label for="app-query">Search apps</label>
+            <div class="search-field">
+              <input id="app-query" type="text" placeholder="App name or description" autocomplete="off" aria-controls="app-list">
+              <button type="button" id="clear-search" hidden>Clear</button>
+            </div>
+          </div>
         </div>
 
-        <div class="suite-grid">
+        <p class="search-status" role="status"></p>
+        <div class="suite-grid" id="app-list">
           <a class="card" href="https://michaelbrandonfalk.github.io/UltimateAvailMaker/">
             <div class="card-top">
               <span class="icon" aria-hidden="true">
@@ -673,5 +732,44 @@
         Built as a public directory for Michael Brandon Falk's GitHub Pages projects.
       </footer>
     </main>
+    <script>
+      const search = document.querySelector(".app-search");
+      const query = document.querySelector("#app-query");
+      const clear = document.querySelector("#clear-search");
+      const status = document.querySelector(".search-status");
+      const apps = Array.from(document.querySelectorAll("#app-list .card"), (card) => ({
+        card,
+        text: Array.from(card.querySelectorAll("h3, p"), (part) => part.textContent)
+          .join(" ").toLowerCase(),
+      }));
+
+      function filterApps() {
+        const terms = query.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+        let matches = 0;
+
+        for (const { card, text } of apps) {
+          card.hidden = !terms.every((term) => text.includes(term));
+          if (!card.hidden) matches++;
+        }
+
+        clear.hidden = query.value.length === 0;
+        if (terms.length === 0) {
+          status.textContent = "";
+        } else if (matches === 0) {
+          status.textContent = "No matching apps. Try a different search.";
+        } else {
+          status.textContent = matches === 1 ? "1 matching app" : `${matches} matching apps`;
+        }
+      }
+
+      query.addEventListener("input", filterApps);
+      clear.addEventListener("click", () => {
+        query.value = "";
+        query.focus();
+        filterApps();
+      });
+      filterApps();
+      search.hidden = false;
+    </script>
   </body>
 </html>
