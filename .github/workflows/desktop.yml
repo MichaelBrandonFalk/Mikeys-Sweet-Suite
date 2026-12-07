@@ -1,0 +1,83 @@
+name: Sweet Suite desktop
+on:
+  workflow_dispatch:
+  push:
+    tags: ['desktop-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, target: '--mac --arm64', name: mac-arm64, extension: zip }
+          - { runner: macos-15-intel, target: '--mac --x64', name: mac-x64, extension: zip }
+          - { runner: windows-latest, target: '--win --x64', name: windows-x64, extension: exe }
+          - { runner: ubuntu-22.04, target: '--linux --x64', name: linux-x64, extension: deb }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit
+      - run: npm test
+      - run: npm run dist -- ${{ matrix.target }}
+      - name: Smoke-test packaged macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          ditto -x -k dist/*.zip "$RUNNER_TEMP/suite"
+          "$RUNNER_TEMP/suite/Mikey's Sweet Suite.app/Contents/MacOS/Mikey's Sweet Suite" --self-test
+      - name: Smoke-test installed Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem dist/*.exe | Select-Object -First 1
+          $target = Join-Path $env:RUNNER_TEMP "SweetSuite"
+          $install = Start-Process $installer.FullName -ArgumentList "/S", "/D=$target" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { exit $install.ExitCode }
+          $app = Start-Process "$target/mikeys-sweet-suite.exe" -ArgumentList "--self-test" -PassThru -Wait
+          exit $app.ExitCode
+      - name: Smoke-test installed Linux app
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ./dist/*.deb xvfb
+          xvfb-run -a mikeys-sweet-suite --self-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: desktop/dist/*.${{ matrix.extension }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Publish tested desktop installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          test "$GITHUB_REF_NAME" = "desktop-v$(node -p 'require("./desktop/package.json").version')"
+          cd installers
+          sha256sum *.zip *.exe *.deb > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" *.zip *.exe *.deb SHA256SUMS.txt --verify-tag --prerelease --latest=false --title "Mikey's Sweet Suite Desktop ${GITHUB_REF_NAME#desktop-}" --notes-file ../desktop/RELEASE.md
