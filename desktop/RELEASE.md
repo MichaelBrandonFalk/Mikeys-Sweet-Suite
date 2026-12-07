@@ -1,6 +1,8 @@
 # Sweet Suite Desktop
 
-Browse the Sweet Suite library, open project downloads, and compare the versions you track with current GitHub releases. The app checks on launch and when you choose **Check for updates**. Release availability varies by project. Use **Track version** after installing or updating a tool.
+The Installed view detects apps from macOS Applications folders, the Windows installed-app registry, and Linux Mint's dpkg database. Portable apps outside those sources can still be tracked manually. The Updates view compares installed versions with available releases, including Sweet Suite itself.
+
+Launch at login and automatic update checks are enabled by default. Use **Settings** to turn either off. The app checks on launch and every six hours while open. **Check for updates** also works with automatic checks disabled.
 
 - **Mac:** Download the arm64 ZIP for Apple Silicon. Unzip and move the app to Applications. This build is ad hoc signed and its signature is verified after extraction. This preview is not Apple-notarized.
 - **Windows:** Run the x64 installer. This preview is unsigned.

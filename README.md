@@ -30,6 +30,6 @@ This repo is designed to publish from the `main` branch at the repository root.
 
 Download installers from [Sweet Suite Desktop releases](https://github.com/MichaelBrandonFalk/Mikeys-Sweet-Suite/releases).
 
-The desktop library checks the GitHub release feeds configured in [its catalog](desktop/catalog.json). Track the version you installed to see newer releases in **Updates**. For projects with custom download workflows, the app opens the official project page.
+The desktop library detects installed app versions and checks configured release sources, including Sweet Suite itself. **Track version** is available for portable apps and packages without readable version metadata. **Settings** controls launch at login and automatic checks independently.
 
 Run from source with Node.js 24 using `cd desktop`, `npm ci`, and `npm start`. Run `npm test` for release comparison and download matching checks. The desktop workflow builds and tests installers for macOS, Windows x64, and Ubuntu 22.04 x64. A `desktop-v*` tag matching the package version publishes verified builds as a preview release.

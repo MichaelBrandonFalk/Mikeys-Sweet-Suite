@@ -61,19 +61,63 @@ function selectAsset(entry, release, platform, arch) {
     .sort((a, b) => b.score - a.score)[0]?.asset ?? null;
 }
 
-async function latestRelease(repo, fetchRelease = fetch) {
-  const response = await fetchRelease(`https://api.github.com/repos/${OWNER}/${repo}/releases/latest`, {
+async function releaseRequest(repo, endpoint, fetchRelease) {
+  const response = await fetchRelease(`https://api.github.com/repos/${OWNER}/${repo}/releases${endpoint}`, {
     headers: { Accept: "application/vnd.github+json", "User-Agent": "Mikeys-Sweet-Suite" },
     signal: AbortSignal.timeout(10000),
   });
   if (response.status === 404) return null;
   if (!response.ok) throw Error(`GitHub returned HTTP ${response.status}`);
-  const release = await response.json();
-  if (!versionParts(release.tag_name)) return null;
+  return response.json();
+}
+
+function publicRelease(release) {
+  if (!release || !versionParts(release.tag_name)) return null;
   return {
     version: release.tag_name,
     assets: release.assets.map((asset) => ({ name: asset.name, url: asset.browser_download_url })),
   };
 }
 
-module.exports = { latestRelease, newerVersion, selectAsset, versionParts };
+async function latestRelease(repo, fetchRelease = fetch) {
+  return publicRelease(await releaseRequest(repo, "/latest", fetchRelease));
+}
+
+async function pageRelease(entry, platform, arch, fetchPage = fetch) {
+  const response = await fetchPage(entry.site, { signal: AbortSignal.timeout(10000) });
+  if (!response.ok) throw Error(`Project page returned HTTP ${response.status}`);
+  const html = await response.text();
+  const versions = {};
+  for (const [, href] of html.matchAll(/\bhref=["']([^"']+\.zip)["']/gi)) {
+    const filename = decodeURIComponent(new URL(href, entry.site).pathname.split("/").pop());
+    if (!compatibleAsset(filename, platform, arch)) continue;
+    const match = /^(s3Organizer|PowerS3Browser|Rally Connect Input CSV Maker)[_ -]v(\d+(?:[._]\d+)+)/i.exec(filename);
+    if (!match) continue;
+    const key = /^PowerS3Browser$/i.test(match[1]) ? "power" : "standard";
+    const version = match[2].replaceAll("_", ".");
+    if (!versions[key] || newerVersion(version, versions[key])) versions[key] = version;
+  }
+  return Object.keys(versions).length ? { version: versions.standard || "", variants: versions, assets: [] } : null;
+}
+
+async function latestDesktopRelease(platform, arch, fetchRelease = fetch) {
+  // Desktop previews are prereleases, which GitHub omits from /releases/latest.
+  const repo = "Mikeys-Sweet-Suite";
+  const releases = await releaseRequest(repo, "?per_page=30", fetchRelease);
+  const suffix = { mac: `${arch}.zip`, windows: "x64.exe", linux: "amd64.deb" }[platform];
+  if (!suffix || (platform !== "mac" && arch !== "x64")) return null;
+  let latest = null;
+  for (const release of releases ?? []) {
+    if (release.draft || !/^desktop-v/i.test(release.tag_name)) continue;
+    const candidate = publicRelease(release);
+    if (!candidate) continue;
+    const name = `Mikeys-Sweet-Suite-${candidate.version.slice("desktop-v".length)}-${suffix}`;
+    const asset = candidate.assets.find((asset) => asset.name === name && trustedDownload(repo, asset));
+    if (asset && (!latest || newerVersion(candidate.version, latest.version))) {
+      latest = { version: candidate.version, asset };
+    }
+  }
+  return latest;
+}
+
+module.exports = { latestRelease, latestDesktopRelease, pageRelease, newerVersion, selectAsset, versionParts };

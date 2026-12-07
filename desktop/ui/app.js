@@ -9,6 +9,7 @@ const names = { mac: "macOS", windows: "Windows", linux: "Linux", web: "Web" };
 let state;
 let selected = "apps";
 let editing;
+let timer;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -42,8 +43,10 @@ function card(entry) {
   const details = element("div");
   const info = entry.platforms.map((item) => names[item]);
   if (entry.latest) info.push("Latest " + entry.latest);
-  if (entry.installed) info.push("Installed " + entry.installed);
+  if (entry.detected) info.push(entry.installed ? "Installed " + entry.installed : "Installed · version unknown");
+  else if (entry.installed) info.push("Tracked " + entry.installed);
   if (entry.update) info.push("Update available");
+  if (entry.current) info.push("Up to date");
   details.append(element("h2", entry.name), element("p", entry.description, "description"),
     element("p", info.join(" · "), "metadata"));
   const actions = element("div", "", "actions");
@@ -52,12 +55,12 @@ function card(entry) {
   }
   const siteLabel = entry.download ? "Project site" : entry.platforms.includes(state.platform) ? "Get app" : "Open site";
   actions.append(action(siteLabel, () => window.suite.open(entry.id, "site"), !entry.download));
-  if (entry.platforms.includes(state.platform)) {
+  if (entry.platforms.includes(state.platform) && (!entry.detected || !entry.installed || entry.manual)) {
     actions.append(action(entry.installed ? "Edit version" : "Track version", () => {
       editing = entry;
       document.querySelector("#version-title").textContent = entry.name;
-      versionField.value = entry.installed || entry.latest;
-      dialog.querySelector('[value="remove"]').hidden = !entry.installed;
+      versionField.value = entry.installed;
+      dialog.querySelector('[value="remove"]').hidden = !entry.manual;
       dialog.returnValue = "cancel";
       dialog.showModal();
     }));
@@ -69,19 +72,22 @@ function card(entry) {
 function render() {
   const terms = search.value.trim().toLowerCase().split(/\s+/);
   const entries = state.entries.filter((entry) =>
-    (selected !== "installed" || entry.installed) &&
+    (selected !== "installed" || entry.detected || entry.installed) &&
     (selected !== "updates" || entry.update) &&
     (!platform.value || entry.platforms.includes(platform.value)) &&
     terms.every((term) => (entry.name + " " + entry.description).toLowerCase().includes(term)));
-  const updates = state.entries.filter((entry) => entry.update).length;
+  const updates = state.entries.filter((entry) => entry.update).length + Number(state.desktopUpdate);
   document.querySelector("#update-count").textContent = updates || "";
+  document.querySelector("#desktop-update").hidden = !state.desktopUpdate;
+  document.querySelector("#desktop-update-label").textContent = "Sweet Suite " + state.desktopLatest.replace("desktop-", "") + " is available";
   document.querySelector("#build").textContent = `v${state.version} · ${names[state.platform]} · ${state.arch}`;
   const emptyMessage = search.value.trim() || platform.value ? "No matching apps." :
-    selected === "updates" ? "No updates for tracked apps." : "No installed versions tracked yet.";
+    selected === "updates" ? "No app updates found." : "No installed Sweet Suite apps found.";
   library.replaceChildren(...(entries.length ? entries.map(card) : [element("p", emptyMessage, "empty")]));
 }
 
 async function refresh() {
+  if (refreshButton.disabled) return;
   refreshButton.disabled = true;
   status.textContent = "Checking GitHub releases…";
   try {
@@ -94,6 +100,50 @@ async function refresh() {
     refreshButton.disabled = false;
   }
 }
+
+function scheduleChecks() {
+  clearInterval(timer);
+  if (state.settings.automaticChecks) timer = setInterval(refresh, 6 * 60 * 60 * 1000);
+}
+
+const settingsDialog = document.querySelector("#settings-dialog");
+const settingsStatus = document.querySelector("#settings-status");
+document.querySelector("#open-settings").addEventListener("click", () => {
+  for (const key of ["startup", "automaticChecks"]) {
+    document.getElementById(key).checked = state.settings[key];
+  }
+  settingsStatus.textContent = "";
+  settingsDialog.showModal();
+});
+for (const key of ["startup", "automaticChecks"]) {
+  const input = document.getElementById(key);
+  input.addEventListener("change", async () => {
+    input.disabled = true;
+    try {
+      state = await window.suite.settings(key, input.checked);
+      scheduleChecks();
+      settingsStatus.textContent = "";
+      if (key === "automaticChecks" && input.checked) refresh();
+    } catch {
+      input.checked = state.settings[key];
+      settingsStatus.textContent = "Could not save the setting.";
+    } finally {
+      input.disabled = false;
+    }
+  });
+}
+document.querySelector("#download-desktop").addEventListener("click", async () => {
+  try {
+    await window.suite.desktopUpdate();
+  } catch {
+    status.textContent = "Could not open the Sweet Suite download.";
+  }
+});
+window.addEventListener("focus", async () => {
+  if (!state || refreshButton.disabled) return;
+  state = await window.suite.scan();
+  render();
+});
 
 for (const button of document.querySelectorAll("[data-view]")) {
   button.addEventListener("click", () => {
@@ -116,8 +166,9 @@ dialog.addEventListener("close", async () => {
     status.textContent = error.message;
   }
 });
-window.suite.view().then((initial) => {
+window.suite.scan().then((initial) => {
   state = initial;
   render();
-  return refresh();
+  scheduleChecks();
+  if (state.settings.automaticChecks) return refresh();
 }).catch(() => { status.textContent = "Could not open the app library."; });

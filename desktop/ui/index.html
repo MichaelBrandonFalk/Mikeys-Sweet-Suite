@@ -15,6 +15,7 @@
       <button type="button" data-view="apps" aria-current="page">All apps</button>
       <button type="button" data-view="installed">Installed</button>
       <button type="button" data-view="updates">Updates <span id="update-count"></span></button>
+      <button type="button" id="open-settings">Settings</button>
     </nav>
     <div class="build" id="build"></div>
   </aside>
@@ -34,8 +35,21 @@
       </select>
     </div>
     <p id="status" role="status"></p>
+    <div id="desktop-update" class="update-banner" hidden>
+      <strong id="desktop-update-label"></strong>
+      <button type="button" id="download-desktop">Download update</button>
+    </div>
     <div id="library"></div>
   </main>
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <h2 id="settings-title">Settings</h2>
+    <form method="dialog">
+      <label><input type="checkbox" id="startup"> Launch at login</label>
+      <label><input type="checkbox" id="automaticChecks"> Check for updates automatically</label>
+      <p id="settings-status" role="status"></p>
+      <button type="submit">Done</button>
+    </form>
+  </dialog>
   <dialog id="version-dialog">
     <h2 id="version-title"></h2>
     <form method="dialog">

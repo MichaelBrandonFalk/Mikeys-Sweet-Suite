@@ -3,7 +3,9 @@ const { readFileSync, writeFileSync, renameSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const catalog = require("./catalog.json");
-const { latestRelease, newerVersion, selectAsset, versionParts } = require("./releases.cjs");
+const { latestRelease, latestDesktopRelease, pageRelease, newerVersion, selectAsset, versionParts } = require("./releases.cjs");
+const { discover } = require("./discovery.cjs");
+const { configureStartup } = require("./startup.cjs");
 
 const platform = { darwin: "mac", win32: "windows", linux: "linux" }[process.platform];
 const selfTest = process.argv.includes("--self-test");
@@ -20,6 +22,11 @@ let stateFile;
 let checking;
 let lastAttempt = 0;
 let checkError = "";
+let discoveryError = "";
+let startupError = "";
+let detected = {};
+let scanning;
+const pageSources = new Set(["s3-organizer", "rally-connect-input-csv-maker-downloads"]);
 
 function saveState() {
   writeFileSync(stateFile + ".tmp", JSON.stringify(state), { mode: 0o600 });
@@ -29,26 +36,56 @@ function saveState() {
 function view() {
   const entries = catalog.map((entry) => {
     const release = state.releases[entry.id];
-    const installed = state.installed[entry.id] ?? "";
+    const found = detected[entry.id];
+    const tracked = state.installed[entry.id] ?? "";
+    const installed = found?.version || tracked;
+    const latest = (found?.variant ? release?.variants?.[found.variant] : release?.version) ?? "";
+    const asset = selectAsset(entry, release, platform, process.arch);
+    const comparable = installed && latest && (!entry.direct || asset || release.assets.length === 0);
     return {
       ...entry,
       icon: entry.icon ? `suite-assets://icons/${entry.icon}` : null,
-      latest: release?.version ?? "",
+      latest,
       installed,
-      download: Boolean(selectAsset(entry, release, platform, process.arch)),
-      update: Boolean(installed && newerVersion(release?.version, installed)),
+      detected: Boolean(found),
+      manual: Boolean(tracked),
+      download: Boolean(asset),
+      update: Boolean(comparable && newerVersion(latest, installed)),
+      current: Boolean(comparable && !newerVersion(latest, installed) && !newerVersion(installed, latest)),
     };
   });
-  return { entries, platform, arch: process.arch, checked: state.checked, error: checkError, version: app.getVersion() };
+  const desktopVersion = app.getVersion();
+  return { entries, platform, arch: process.arch, checked: state.checked,
+    error: [checkError, discoveryError, startupError].filter(Boolean).join(" "),
+    version: desktopVersion, settings: state.settings,
+    desktopLatest: state.desktopRelease?.version ?? "",
+    desktopUpdate: newerVersion(state.desktopRelease?.version, desktopVersion) };
+}
+
+async function scan() {
+  if (!scanning && !selfTest) {
+    scanning = discover(catalog, platform).then((result) => {
+      detected = result;
+      discoveryError = "";
+    }, () => {
+      discoveryError = "Could not read the installed-app inventory.";
+    }).finally(() => { scanning = null; });
+  }
+  await scanning;
+  return view();
 }
 
 async function refresh() {
+  await scan();
   if (checking) return checking;
   if (Date.now() - lastAttempt < 60000) return view();
   lastAttempt = Date.now();
   checking = (async () => {
-    const sources = catalog.filter((entry) => entry.repo);
-    const results = await Promise.allSettled(sources.map(({ repo }) => latestRelease(repo)));
+    const sources = catalog.filter((entry) => entry.repo || pageSources.has(entry.id));
+    const [desktop, ...results] = await Promise.allSettled([
+      latestDesktopRelease(platform, process.arch),
+      ...sources.map((entry) => entry.repo ? latestRelease(entry.repo) : pageRelease(entry, platform, process.arch)),
+    ]);
     let failures = 0;
     for (const [index, result] of results.entries()) {
       if (result.status === "fulfilled") {
@@ -57,7 +94,9 @@ async function refresh() {
         failures++;
       }
     }
-    if (failures < results.length) state.checked = Date.now();
+    if (desktop.status === "fulfilled") state.desktopRelease = desktop.value;
+    else failures++;
+    if (failures < results.length + 1) state.checked = Date.now();
     checkError = failures ? `Could not refresh ${failures} release sources. Showing last known versions where available.` : "";
     saveState();
     return view();
@@ -86,13 +125,21 @@ function findEntry(id) {
 
 async function launch() {
   stateFile = path.join(app.getPath("userData"), "library.json");
-  state = { installed: {}, releases: {}, checked: 0 };
+  state = { installed: {}, releases: {}, checked: 0, desktopRelease: null,
+    settings: { startup: true, automaticChecks: true } };
   if (!selfTest) {
     try {
       const stored = JSON.parse(readFileSync(stateFile, "utf8"));
-      state = { ...state, ...stored };
+      state = { ...state, ...stored, settings: { ...state.settings, ...stored.settings } };
     } catch (error) {
       if (error.code !== "ENOENT") checkError = "The local library could not be read.";
+    }
+  }
+  if (app.isPackaged && !selfTest) {
+    try {
+      await configureStartup(app, state.settings.startup);
+    } catch {
+      startupError = "Could not apply the launch-at-login setting.";
     }
   }
   protocol.handle("suite-assets", (request) => {
@@ -103,7 +150,26 @@ async function launch() {
     });
   });
   handle("suite:view", () => view());
+  handle("suite:scan", scan);
   handle("suite:refresh", () => selfTest ? view() : refresh());
+  handle("suite:settings", async (key, enabled) => {
+    if (!["startup", "automaticChecks"].includes(key) || typeof enabled !== "boolean") throw Error("Invalid setting");
+    if (key === "startup" && app.isPackaged && !selfTest) {
+      await configureStartup(app, enabled);
+      startupError = "";
+    }
+    state.settings[key] = enabled;
+    if (!selfTest) saveState();
+    return view();
+  });
+  handle("suite:desktop-update", () => {
+    if (newerVersion(state.desktopRelease?.version, app.getVersion())) {
+      const release = state.desktopRelease;
+      const asset = selectAsset({ repo: "Mikeys-Sweet-Suite", direct: true },
+        { assets: [release.asset] }, platform, process.arch);
+      if (asset) return shell.openExternal(asset.url);
+    }
+  });
   handle("suite:open", (id, kind) => {
     const entry = findEntry(id);
     if (kind === "site") return shell.openExternal(entry.site);
@@ -145,7 +211,11 @@ async function openWindow() {
       const initial = await window.suite.view();
       const entry = initial.entries.find((app) => app.id === "little-brain");
       const updated = await window.suite.installed(entry.id, "0.4.0");
-      return initial.entries.length === 19 && updated.entries.find((app) => app.id === entry.id).installed === "0.4.0";
+      const settings = await window.suite.settings("automaticChecks", false);
+      const startup = await window.suite.settings("startup", false);
+      return initial.entries.length === 19 && initial.settings.startup && initial.settings.automaticChecks &&
+        !settings.settings.automaticChecks && !startup.settings.startup &&
+        updated.entries.find((app) => app.id === entry.id).installed === "0.4.0";
     })()`);
     console.log(passed ? "Sweet Suite packaged smoke test passed" : "Sweet Suite smoke test failed");
     app.exit(passed ? 0 : 1);

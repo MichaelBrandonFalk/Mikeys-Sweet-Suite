@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { latestRelease, newerVersion, selectAsset } = require("./releases.cjs");
+const { latestRelease, latestDesktopRelease, pageRelease, newerVersion, selectAsset } = require("./releases.cjs");
 
 const project = { repo: "example", direct: true };
 const packageAsset = (name) => ({
@@ -38,4 +38,25 @@ test("rejects assets from other owners and projects and respects project-page fa
 test("distinguishes missing release feeds from failed checks", async () => {
   assert.equal(await latestRelease("example", async () => new Response(null, { status: 404 })), null);
   await assert.rejects(latestRelease("example", async () => new Response(null, { status: 403 })), /403/);
+});
+
+test("selects the newest compatible published desktop preview", async () => {
+  const fixture = (version, suffix) => {
+    const tag = "desktop-v" + version;
+    const name = "Mikeys-Sweet-Suite-" + version + "-" + suffix;
+    return { tag_name: tag, prerelease: true, assets: [{
+      name, browser_download_url: "https://github.com/MichaelBrandonFalk/Mikeys-Sweet-Suite/releases/download/" + tag + "/" + name,
+    }] };
+  };
+  const fetchFake = async () => Response.json([fixture("1.9.0", "arm64.zip"),
+    fixture("1.10.0", "arm64.zip"), fixture("2.0.0", "x64.exe"), { ...fixture("3.0.0", "arm64.zip"), draft: true }]);
+  assert.equal((await latestDesktopRelease("mac", "arm64", fetchFake)).version, "desktop-v1.10.0");
+  assert.equal((await latestDesktopRelease("windows", "x64", fetchFake)).version, "desktop-v2.0.0");
+});
+
+test("compares project-page variants independently", async () => {
+  const entry = { site: "https://michaelbrandonfalk.github.io/S3-Organizer/" };
+  const fetchFake = async () => new Response('<a href="s3Organizer_v2_40-macOS-arm64.zip"><a href="PowerS3Browser_v1_32-macOS-arm64.zip"><a href="PowerS3Browser_v1_26-macOS-intel.zip">');
+  const release = await pageRelease(entry, "mac", "arm64", fetchFake);
+  assert.deepEqual(release.variants, { standard: "2.40", power: "1.32" });
 });
