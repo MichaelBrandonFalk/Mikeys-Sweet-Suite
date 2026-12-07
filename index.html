@@ -69,9 +69,52 @@
       }
 
       .desktop-download {
-        display: inline-block;
         margin-top: 14px;
+      }
+
+      .desktop-download summary {
+        width: fit-content;
+        padding: 8px 0;
         color: var(--teal);
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .download-options {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+        gap: 10px;
+        max-width: 690px;
+        margin-top: 8px;
+      }
+
+      .download-option {
+        display: grid;
+        align-content: start;
+        gap: 8px;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--panel);
+      }
+
+      .download-option h2 {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 16px;
+      }
+
+      .download-option img {
+        width: 24px;
+        height: 24px;
+      }
+
+      .download-option a {
+        width: fit-content;
+        padding: 4px 0;
+        color: var(--teal);
+        font-size: 14px;
         font-weight: 700;
         text-underline-offset: 3px;
       }
@@ -438,7 +481,24 @@
           <p class="intro">
             One sweet suite where you can find some small tools that make repeat work faster.
           </p>
-          <a class="desktop-download" href="https://github.com/MichaelBrandonFalk/Mikeys-Sweet-Suite/releases/tag/desktop-v1.0.0">Download Sweet Suite Desktop</a>
+          <details class="desktop-download">
+            <summary>Download Sweet Suite Desktop</summary>
+            <div class="download-options">
+              <div class="download-option">
+                <h2><img src="assets/platforms/apple.svg" alt=""> Mac</h2>
+                <a href="https://github.com/MichaelBrandonFalk/Mikeys-Sweet-Suite/releases/download/desktop-v1.0.0/Mikeys-Sweet-Suite-1.0.0-arm64.zip">Apple Silicon (.zip)</a>
+                <a href="https://github.com/MichaelBrandonFalk/Mikeys-Sweet-Suite/releases/download/desktop-v1.0.0/Mikeys-Sweet-Suite-1.0.0-x64.zip">Intel (.zip)</a>
+              </div>
+              <div class="download-option">
+                <h2><img src="assets/platforms/windows.svg" alt=""> Windows</h2>
+                <a href="https://github.com/MichaelBrandonFalk/Mikeys-Sweet-Suite/releases/download/desktop-v1.0.0/Mikeys-Sweet-Suite-1.0.0-x64.exe">64-bit installer (.exe)</a>
+              </div>
+              <div class="download-option">
+                <h2><img src="assets/platforms/linux-mint.svg" alt=""> Linux Mint</h2>
+                <a href="https://github.com/MichaelBrandonFalk/Mikeys-Sweet-Suite/releases/download/desktop-v1.0.0/Mikeys-Sweet-Suite-1.0.0-amd64.deb">64-bit package (.deb)</a>
+              </div>
+            </div>
+          </details>
         </div>
       </section>
 
