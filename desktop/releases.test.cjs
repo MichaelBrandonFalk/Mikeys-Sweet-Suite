@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { latestRelease, latestDesktopRelease, pageRelease, newerVersion, selectAsset } = require("./releases.cjs");
+const { latestRelease, latestDesktopRelease, pageRelease, projectRelease, releaseForApp, newerVersion, selectAsset } = require("./releases.cjs");
 
 const project = { repo: "example", direct: true };
 const packageAsset = (name) => ({
@@ -59,4 +59,38 @@ test("compares project-page variants independently", async () => {
   const fetchFake = async () => new Response('<a href="s3Organizer_v2_40-macOS-arm64.zip"><a href="PowerS3Browser_v1_32-macOS-arm64.zip"><a href="PowerS3Browser_v1_26-macOS-intel.zip">');
   const release = await pageRelease(entry, "mac", "arm64", fetchFake);
   assert.deepEqual(release.variants, { standard: "2.40", power: "1.32" });
+});
+test("manifest selects latest compatible edition and rejects untrusted URLs", async () => {
+  const entry = { id: "s3-organizer", site: "https://michaelbrandonfalk.github.io/S3-Organizer/" };
+  const record = (variant, version, os = "macos", arch = "arm64", format = "zip") => ({
+    variant, version, os, arch, format, sha256: "a".repeat(64),
+    url: `https://github.com/MichaelBrandonFalk/S3-Organizer/releases/download/v${version}/${variant}.${format}`,
+  });
+  const bad = { ...record("power", "9.0.0"), url: "https://example.com/power.zip" };
+  const feed = { schemaVersion: 1, appId: entry.id, downloads: [
+    record("standard", "2.41.0"), record("power", "1.33.0"),
+    record("power", "1.32.0", "macos", "arm64", "dmg"),
+    record("power", "2.0.0", "windows", "x64", "exe"),
+    record("power", "2.1.0", "macos", "x64"), bad,
+  ] };
+  const release = await projectRelease(entry, "mac", "arm64", async () => Response.json(feed));
+  assert.equal(releaseForApp(entry, release, "mac", "arm64", "power").version, "1.33.0");
+  assert.match(releaseForApp(entry, release, "mac", "arm64", "power").asset.name, /^power/);
+  assert.equal(releaseForApp(entry, release, "mac", "arm64").version, "2.41.0");
+  assert.equal(releaseForApp(entry, release, "windows", "x64").asset, null);
+});
+
+test("falls back for missing manifests and respects explicit platform coverage", async () => {
+  const entry = { id: "example", repo: "example", site: "https://michaelbrandonfalk.github.io/example/" };
+  const fallback = await projectRelease(entry, "mac", "arm64", async (url) =>
+    String(url).endsWith(".json") ? new Response(null, { status: 404 }) : Response.json({ tag_name: "v1.0", assets: [] }));
+  assert.equal(fallback.version, "v1.0");
+  const manifest = await projectRelease(entry, "mac", "arm64", async () => Response.json({
+    schemaVersion: 1, appId: "example", downloads: [{
+      version: "1.0.0", os: "windows", arch: "x64", format: "exe", sha256: "a".repeat(64),
+      url: packageAsset("App.exe").url,
+    }],
+  }));
+  assert.equal(manifest.manifest, true);
+  assert.equal(releaseForApp(entry, manifest, "mac", "arm64").asset, null);
 });

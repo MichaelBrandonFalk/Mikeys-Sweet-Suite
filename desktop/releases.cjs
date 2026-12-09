@@ -61,6 +61,90 @@ function selectAsset(entry, release, platform, arch) {
     .sort((a, b) => b.score - a.score)[0]?.asset ?? null;
 }
 
+const manifestFormats = {
+  mac: ["dmg", "pkg", "zip", "tar.gz"],
+  windows: ["exe", "msi", "zip"],
+  linux: ["deb", "appimage", "tar.gz"],
+};
+
+function manifestDownloadUrl(entry, value, format) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return null;
+    const name = decodeURIComponent(url.pathname.split("/").pop());
+    if (!name.toLowerCase().endsWith("." + format) || /[/\\]/.test(name)) return null;
+    const asset = { name, url: url.href };
+    if (trustedDownload(entry.repo ?? new URL(entry.site).pathname.split("/")[1], asset)) return asset;
+    const site = new URL("./", entry.site);
+    if (url.origin === site.origin && url.pathname.startsWith(site.pathname + "downloads/")) return asset;
+    if (entry.id === "description-shortener" &&
+        url.origin === "https://description-shortener.great-americ-8514.chatgpt.site" &&
+        url.pathname.startsWith("/download/")) return asset;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function manifestReleases(entry, manifest, platform, arch) {
+  if (manifest?.schemaVersion !== 1 || manifest.appId !== entry.id || !Array.isArray(manifest.downloads)) {
+    return null;
+  }
+  const formats = manifestFormats[platform] ?? [];
+  const os = platform === "mac" ? "macos" : platform;
+  const editions = Object.create(null);
+  let validRecords = 0;
+  for (const record of manifest.downloads) {
+    if (!record || typeof record.version !== "string" || !/^\d+\.\d+\.\d+$/.test(record.version) ||
+        typeof record.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(record.sha256) ||
+        !["arm64", "x64", "universal"].includes(record.arch)) continue;
+    const variant = record.variant ?? "standard";
+    if (variant !== "standard" && !(entry.id === "s3-organizer" && variant === "power")) continue;
+    const recordPlatform = record.os === "macos" ? "mac" : record.os;
+    if (!Object.hasOwn(manifestFormats, recordPlatform) || !manifestFormats[recordPlatform].includes(record.format)) continue;
+    const asset = manifestDownloadUrl(entry, record.url, record.format);
+    if (!asset) continue;
+    validRecords++;
+    if (record.os !== os || (record.arch !== arch && record.arch !== "universal")) continue;
+    const rank = formats.indexOf(record.format) * 2 + Number(record.arch !== arch);
+    const best = editions[variant];
+    if (!best || newerVersion(record.version, best.version) ||
+        (!newerVersion(best.version, record.version) && rank < best.rank)) {
+      editions[variant] = { version: record.version, asset, rank };
+    }
+  }
+  return validRecords ? { manifest: true, platform, arch, editions } : null;
+}
+
+async function projectRelease(entry, platform, arch, fetchRelease = fetch) {
+  const manifestUrl = new URL("sweet-suite-release.json", entry.manifestSite ?? entry.site);
+  try {
+    const response = await fetchRelease(manifestUrl, { signal: AbortSignal.timeout(8000), redirect: "error" });
+    if (response.ok) {
+      const release = manifestReleases(entry, await response.json(), platform, arch);
+      if (release) return release;
+    }
+  } catch {
+    // Older projects and unavailable manifests still use the original release feed.
+  }
+  return entry.repo ? latestRelease(entry.repo, fetchRelease) : pageRelease(entry, platform, arch, fetchRelease);
+}
+
+function releaseForApp(entry, release, platform, arch, variant = "") {
+  if (release?.manifest) {
+    const target = release.platform === platform && release.arch === arch
+      ? release.editions?.[variant || "standard"] : null;
+    // Revalidate the URL when reading cached release metadata.
+    const format = (manifestFormats[platform] ?? []).find((ext) => target?.asset?.name?.toLowerCase().endsWith("." + ext));
+    const asset = format ? manifestDownloadUrl(entry, target.asset.url, format) : null;
+    return { version: asset ? target.version : "", asset };
+  }
+  return {
+    version: (variant ? release?.variants?.[variant] : release?.version) ?? "",
+    asset: selectAsset(entry, release, platform, arch),
+  };
+}
+
 async function releaseRequest(repo, endpoint, fetchRelease) {
   const response = await fetchRelease(`https://api.github.com/repos/${OWNER}/${repo}/releases${endpoint}`, {
     headers: { Accept: "application/vnd.github+json", "User-Agent": "Mikeys-Sweet-Suite" },
@@ -120,4 +204,4 @@ async function latestDesktopRelease(platform, arch, fetchRelease = fetch) {
   return latest;
 }
 
-module.exports = { latestRelease, latestDesktopRelease, pageRelease, newerVersion, selectAsset, versionParts };
+module.exports = { latestRelease, latestDesktopRelease, pageRelease, projectRelease, releaseForApp, newerVersion, selectAsset, versionParts };

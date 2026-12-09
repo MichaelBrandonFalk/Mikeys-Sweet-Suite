@@ -3,7 +3,7 @@ const { readFileSync, writeFileSync, renameSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const catalog = require("./catalog.json");
-const { latestRelease, latestDesktopRelease, pageRelease, newerVersion, selectAsset, versionParts } = require("./releases.cjs");
+const { projectRelease, releaseForApp, latestDesktopRelease, newerVersion, selectAsset, versionParts } = require("./releases.cjs");
 const { discover } = require("./discovery.cjs");
 const { configureStartup } = require("./startup.cjs");
 
@@ -39,8 +39,7 @@ function view() {
     const found = detected[entry.id];
     const tracked = state.installed[entry.id] ?? "";
     const installed = found?.version || tracked;
-    const latest = (found?.variant ? release?.variants?.[found.variant] : release?.version) ?? "";
-    const asset = selectAsset(entry, release, platform, process.arch);
+    const { version: latest, asset } = releaseForApp(entry, release, platform, process.arch, found?.variant);
     const comparable = installed && latest && (!entry.direct || asset || release.assets.length === 0);
     return {
       ...entry,
@@ -84,7 +83,11 @@ async function refresh() {
     const sources = catalog.filter((entry) => entry.repo || pageSources.has(entry.id));
     const [desktop, ...results] = await Promise.allSettled([
       latestDesktopRelease(platform, process.arch),
-      ...sources.map((entry) => entry.repo ? latestRelease(entry.repo) : pageRelease(entry, platform, process.arch)),
+      ...sources.map(async (entry) => {
+        const fresh = await projectRelease(entry, platform, process.arch);
+        if (state.releases[entry.id]?.manifest && !fresh?.manifest) throw Error("Manifest unavailable");
+        return fresh;
+      }),
     ]);
     let failures = 0;
     for (const [index, result] of results.entries()) {
@@ -174,7 +177,7 @@ async function launch() {
     const entry = findEntry(id);
     if (kind === "site") return shell.openExternal(entry.site);
     if (kind === "download") {
-      const asset = selectAsset(entry, state.releases[id], platform, process.arch);
+      const { asset } = releaseForApp(entry, state.releases[id], platform, process.arch, detected[id]?.variant);
       return shell.openExternal(asset?.url ?? entry.site);
     }
     throw Error("Unknown action");
