@@ -110,7 +110,7 @@ function manifestReleases(entry, manifest, platform, arch) {
     const best = editions[variant];
     if (!best || newerVersion(record.version, best.version) ||
         (!newerVersion(best.version, record.version) && rank < best.rank)) {
-      editions[variant] = { version: record.version, asset, rank };
+      editions[variant] = { version: record.version, asset: { ...asset, sha256: record.sha256.toLowerCase(), format: record.format }, rank };
     }
   }
   return validRecords ? { manifest: true, platform, arch, editions } : null;
@@ -137,7 +137,9 @@ function releaseForApp(entry, release, platform, arch, variant = "") {
     // Revalidate the URL when reading cached release metadata.
     const format = (manifestFormats[platform] ?? []).find((ext) => target?.asset?.name?.toLowerCase().endsWith("." + ext));
     const asset = format ? manifestDownloadUrl(entry, target.asset.url, format) : null;
-    return { version: asset ? target.version : "", asset };
+    return { version: asset ? target.version : "", asset: asset && {
+      ...asset, format, sha256: /^[a-f0-9]{64}$/.test(target.asset.sha256) ? target.asset.sha256 : "",
+    } };
   }
   return {
     version: (variant ? release?.variants?.[variant] : release?.version) ?? "",

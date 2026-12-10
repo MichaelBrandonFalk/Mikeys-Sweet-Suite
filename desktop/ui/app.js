@@ -9,7 +9,8 @@ const names = { mac: "macOS", windows: "Windows", linux: "Linux", web: "Web" };
 let state;
 let selected = "apps";
 let editing;
-let timer;
+let installing = false;
+window.suite.onProgress((message) => { status.textContent = message; });
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -50,11 +51,30 @@ function card(entry) {
   details.append(element("h2", entry.name), element("p", entry.description, "description"),
     element("p", info.join(" · "), "metadata"));
   const actions = element("div", "", "actions");
-  if (entry.download) {
-    actions.append(action(entry.update ? "Download update" : "Download", () => window.suite.open(entry.id, "download"), true));
+  if (entry.canLaunch) {
+    actions.append(action("Open", () => window.suite.open(entry.id, "launch"), !entry.update));
   }
-  const siteLabel = entry.download ? "Project site" : entry.platforms.includes(state.platform) ? "Get app" : "Open site";
-  actions.append(action(siteLabel, () => window.suite.open(entry.id, "site"), !entry.download));
+  if (entry.canInstall && (!entry.detected || entry.update || !entry.installed)) {
+    const install = action(entry.update ? "Update" : "Install", async () => {
+      installing = true;
+      refreshButton.disabled = true;
+      status.textContent = "Preparing " + entry.name + "…";
+      render();
+      try {
+        status.textContent = await window.suite.install(entry.id);
+      } finally {
+        installing = false;
+        refreshButton.disabled = false;
+        state = await window.suite.scan();
+        render();
+      }
+    }, true);
+    install.disabled = installing;
+    actions.append(install);
+  } else if (entry.download && !entry.canInstall) {
+    actions.append(action("Download", () => window.suite.open(entry.id, "download")));
+  }
+  actions.append(action("Project site", () => window.suite.open(entry.id, "site"), !actions.childElementCount));
   if (entry.platforms.includes(state.platform) && (!entry.detected || !entry.installed || entry.manual)) {
     actions.append(action(entry.installed ? "Edit version" : "Track version", () => {
       editing = entry;
@@ -101,11 +121,6 @@ async function refresh() {
   }
 }
 
-function scheduleChecks() {
-  clearInterval(timer);
-  if (state.settings.automaticChecks) timer = setInterval(refresh, 6 * 60 * 60 * 1000);
-}
-
 const settingsDialog = document.querySelector("#settings-dialog");
 const settingsStatus = document.querySelector("#settings-status");
 document.querySelector("#open-settings").addEventListener("click", () => {
@@ -121,9 +136,7 @@ for (const key of ["startup", "automaticChecks"]) {
     input.disabled = true;
     try {
       state = await window.suite.settings(key, input.checked);
-      scheduleChecks();
       settingsStatus.textContent = "";
-      if (key === "automaticChecks" && input.checked) refresh();
     } catch {
       input.checked = state.settings[key];
       settingsStatus.textContent = "Could not save the setting.";
@@ -169,6 +182,10 @@ dialog.addEventListener("close", async () => {
 window.suite.scan().then((initial) => {
   state = initial;
   render();
-  scheduleChecks();
-  if (state.settings.automaticChecks) return refresh();
+  status.textContent = state.error || (state.checked ? "Last checked " + new Date(state.checked).toLocaleString() : "");
 }).catch(() => { status.textContent = "Could not open the app library."; });
+window.suite.onState((next) => {
+  state = next;
+  render();
+  if (!installing) status.textContent = state.error || (state.checked ? "Last checked " + new Date(state.checked).toLocaleString() : "");
+});

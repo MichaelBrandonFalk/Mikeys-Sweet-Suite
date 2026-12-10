@@ -4,10 +4,10 @@ The Installed view detects apps from macOS Applications folders, the Windows ins
 
 App update checks use the shared Sweet Suite release manifests when available. Downloads match the computer's operating system and processor. S3 Organizer and PowerS3Browser use their own version and download records.
 
-Launch at login and automatic update checks are enabled by default. Use **Settings** to turn either off. The app checks on launch and every six hours while open. **Check for updates** also works with automatic checks disabled.
+Launch at login and automatic update checks are enabled by default. Login launches Sweet Suite in the menu bar or system tray. The tray shows the update count and offers **Open Sweet Suite**, **Check for updates**, and **Quit Sweet Suite**. Closing the window returns it to the tray. **Settings** controls login and automatic checks separately. Automatic checks run at launch and every six hours, including in the background.
 
 - **Mac:** Download the arm64 ZIP for Apple Silicon. Unzip and move the app to Applications. This build is ad hoc signed and its signature is verified after extraction. This preview is not Apple-notarized.
 - **Windows:** Run the x64 installer. This preview is unsigned.
 - **Linux Mint:** Install the x64 DEB through Package Installer. The build is smoke-tested on Ubuntu 22.04, the base used by Mint 21.
 
-Downloads open in your default browser. Individual apps use their own installation and update steps.
+**Install** and **Update** download manifest-backed packages inside Sweet Suite and verify their published SHA-256 checksums before opening them. Complete installation in the OS installer, disk image, or archive utility. Portable packages are shown in Downloads. **Open** launches detected apps that have a system launcher. Internet download security metadata is applied on Mac and Windows, and each app remains subject to the operating system's approval.

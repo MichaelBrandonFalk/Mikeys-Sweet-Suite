@@ -40,6 +40,7 @@ jobs:
           bundle="$RUNNER_TEMP/suite/Mikey's Sweet Suite.app"
           codesign --verify --deep --strict --verbose=2 "$bundle"
           "$bundle/Contents/MacOS/Mikey's Sweet Suite" --self-test
+          "$bundle/Contents/MacOS/Mikey's Sweet Suite" --self-test --sweet-suite-background
       - name: Smoke-test installed Windows app
         if: runner.os == 'Windows'
         shell: pwsh
@@ -49,6 +50,8 @@ jobs:
           $install = Start-Process $installer.FullName -ArgumentList "/S", "/D=$target" -PassThru -Wait
           if ($install.ExitCode -ne 0) { exit $install.ExitCode }
           $app = Start-Process "$target/mikeys-sweet-suite.exe" -ArgumentList "--self-test" -PassThru -Wait
+          if ($app.ExitCode -ne 0) { exit $app.ExitCode }
+          $app = Start-Process "$target/mikeys-sweet-suite.exe" -ArgumentList "--self-test", "--sweet-suite-background" -PassThru -Wait
           exit $app.ExitCode
       - name: Smoke-test installed Linux app
         if: runner.os == 'Linux'
@@ -56,6 +59,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ./dist/*.deb xvfb
           xvfb-run -a mikeys-sweet-suite --self-test
+          xvfb-run -a mikeys-sweet-suite --self-test --sweet-suite-background
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}

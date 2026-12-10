@@ -1,11 +1,16 @@
-const { app, BrowserWindow, ipcMain, protocol, shell } = require("electron");
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, protocol, shell } = require("electron");
 const { readFileSync, writeFileSync, renameSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { access, mkdir, mkdtemp, rm } = require("node:fs/promises");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
 const catalog = require("./catalog.json");
 const { projectRelease, releaseForApp, latestDesktopRelease, newerVersion, selectAsset, versionParts } = require("./releases.cjs");
 const { discover } = require("./discovery.cjs");
-const { configureStartup } = require("./startup.cjs");
+const { configureStartup, startsInBackground, backgroundFlag } = require("./startup.cjs");
+const { downloadVerified, markInternetDownload, linuxDesktopFile } = require("./install.cjs");
+const exec = promisify(execFile);
 
 const platform = { darwin: "mac", win32: "windows", linux: "linux" }[process.platform];
 const selfTest = process.argv.includes("--self-test");
@@ -26,6 +31,13 @@ let discoveryError = "";
 let startupError = "";
 let detected = {};
 let scanning;
+let installing = false;
+let tray;
+let timer;
+let quitting = false;
+let opening;
+let ready = false;
+let showRequested = false;
 const pageSources = new Set(["s3-organizer", "rally-connect-input-csv-maker-downloads"]);
 
 function saveState() {
@@ -49,6 +61,8 @@ function view() {
       detected: Boolean(found),
       manual: Boolean(tracked),
       download: Boolean(asset),
+      canInstall: Boolean(asset?.sha256),
+      canLaunch: Boolean(found?.launchPath || found?.desktopFile),
       update: Boolean(comparable && newerVersion(latest, installed)),
       current: Boolean(comparable && !newerVersion(latest, installed) && !newerVersion(installed, latest)),
     };
@@ -63,7 +77,12 @@ function view() {
 
 async function scan() {
   if (!scanning && !selfTest) {
-    scanning = discover(catalog, platform).then((result) => {
+    scanning = discover(catalog, platform).then(async (result) => {
+      if (platform === "linux") {
+        await Promise.all(Object.values(result).map(async (record) => {
+          record.desktopFile = await linuxDesktopFile(record.packageName).catch(() => "");
+        }));
+      }
       detected = result;
       discoveryError = "";
     }, () => {
@@ -111,6 +130,63 @@ async function refresh() {
   }
 }
 
+function publishState() {
+  const current = view();
+  if (window && !window.isDestroyed()) window.webContents.send("suite:state", current);
+  if (!tray) return;
+  const count = current.entries.filter((entry) => entry.update).length + Number(current.desktopUpdate);
+  const label = count === 1 ? "1 update available" : `${count} updates available`;
+  tray.setToolTip(count ? "Sweet Suite: " + label : "Mikey's Sweet Suite");
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "Open Sweet Suite", click: requestWindow },
+    { label: "Check for updates", click: checkInBackground },
+    ...(count ? [{ label, enabled: false }] : []),
+    { type: "separator" },
+    { label: "Quit Sweet Suite", click: () => app.quit() },
+  ]));
+}
+
+async function checkInBackground() {
+  try {
+    await refresh();
+  } catch {
+    checkError = "Could not check for updates. Try again later.";
+  }
+  if (!quitting) publishState();
+}
+
+function scheduleChecks() {
+  clearInterval(timer);
+  if (state.settings.automaticChecks && !selfTest) {
+    timer = setInterval(checkInBackground, 6 * 60 * 60 * 1000);
+    void checkInBackground();
+  }
+}
+
+function requestWindow() {
+  showRequested = true;
+  if (!ready || quitting) return;
+  void showWindow().catch((error) => console.error(error));
+}
+
+async function showWindow() {
+  if (opening) return opening;
+  opening = (async () => {
+    if (!window || window.isDestroyed()) await openWindow();
+    if (quitting || !window || window.isDestroyed()) return;
+    if (app.dock) await app.dock.show();
+    window.setSkipTaskbar(false);
+    if (window.isMinimized()) window.restore();
+    window.show();
+    window.focus();
+  })();
+  try {
+    await opening;
+  } finally {
+    opening = undefined;
+  }
+}
+
 function handle(channel, callback) {
   ipcMain.handle(channel, (event, ...args) => {
     if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) {
@@ -126,7 +202,64 @@ function findEntry(id) {
   return entry;
 }
 
+async function openPath(file) {
+  const error = await shell.openPath(file);
+  if (error) throw Error(error);
+}
+
+async function launchApp(id) {
+  await scan();
+  const found = detected[id];
+  if (found?.launchPath) {
+    await access(found.launchPath);
+    return openPath(found.launchPath);
+  }
+  const desktopFile = found?.desktopFile;
+  if (!desktopFile) throw Error("No launcher was found for this installation.");
+  await exec("/usr/bin/gtk-launch", [path.basename(desktopFile, ".desktop")], { timeout: 10000 });
+}
+
+async function installApp(entry, sender) {
+  if (installing) throw Error("Another install or update is in progress.");
+  installing = true;
+  let directory;
+  let keepFile = false;
+  try {
+    await scan();
+    const installed = detected[entry.id];
+    const { asset, version } = releaseForApp(entry, state.releases[entry.id], platform, process.arch, installed?.variant);
+    if (!asset?.sha256) throw Error("A verified installer is unavailable. Check for updates or open the project site.");
+    if (installed?.version && newerVersion(installed.version, version)) throw Error("A newer version is already installed.");
+    const downloads = path.join(app.getPath("downloads"), "Sweet Suite");
+    await mkdir(downloads, { recursive: true });
+    directory = await mkdtemp(path.join(downloads, entry.id + "-"));
+    const file = path.join(directory, asset.name);
+    await downloadVerified(asset, file, (received, total) => {
+      if (!sender.isDestroyed()) sender.send("suite:progress",
+        `Downloading ${entry.name} · ${Math.floor(received / 1024 ** 2)} MB${total ? ` of ${Math.ceil(total / 1024 ** 2)} MB` : ""}`);
+    });
+    await markInternetDownload(file, platform);
+    keepFile = true;
+    if (["exe", "msi", "deb", "dmg", "pkg"].includes(asset.format) || (platform === "mac" && asset.format === "zip")) {
+      try {
+        await openPath(file);
+        return `Opened the verified ${entry.name} package. Finish installing in the system window.`;
+      } catch {
+        shell.showItemInFolder(file);
+        return "The system did not open the package. The verified file is in Downloads.";
+      }
+    }
+    shell.showItemInFolder(file);
+    return `Verified ${entry.name} ${version}. The portable download is in Downloads.`;
+  } finally {
+    installing = false;
+    if (directory && !keepFile) await rm(directory, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function launch() {
+  const background = startsInBackground();
+  if (background) app.dock?.hide();
   stateFile = path.join(app.getPath("userData"), "library.json");
   state = { installed: {}, releases: {}, checked: 0, desktopRelease: null,
     settings: { startup: true, automaticChecks: true } };
@@ -154,7 +287,11 @@ async function launch() {
   });
   handle("suite:view", () => view());
   handle("suite:scan", scan);
-  handle("suite:refresh", () => selfTest ? view() : refresh());
+  handle("suite:refresh", async () => {
+    if (selfTest) return view();
+    await checkInBackground();
+    return view();
+  });
   handle("suite:settings", async (key, enabled) => {
     if (!["startup", "automaticChecks"].includes(key) || typeof enabled !== "boolean") throw Error("Invalid setting");
     if (key === "startup" && app.isPackaged && !selfTest) {
@@ -163,6 +300,7 @@ async function launch() {
     }
     state.settings[key] = enabled;
     if (!selfTest) saveState();
+    if (key === "automaticChecks") scheduleChecks();
     return view();
   });
   handle("suite:desktop-update", () => {
@@ -176,11 +314,18 @@ async function launch() {
   handle("suite:open", (id, kind) => {
     const entry = findEntry(id);
     if (kind === "site") return shell.openExternal(entry.site);
+    if (kind === "launch") return launchApp(id);
     if (kind === "download") {
       const { asset } = releaseForApp(entry, state.releases[id], platform, process.arch, detected[id]?.variant);
       return shell.openExternal(asset?.url ?? entry.site);
     }
     throw Error("Unknown action");
+  });
+  ipcMain.handle("suite:install", async (event, id) => {
+    if (selfTest || !window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) {
+      throw Error("Installation is unavailable from this window.");
+    }
+    return installApp(findEntry(id), event.sender);
   });
   handle("suite:installed", (id, version) => {
     const entry = findEntry(id);
@@ -191,12 +336,34 @@ async function launch() {
     if (!selfTest) saveState();
     return view();
   });
-  await openWindow();
+  ready = true;
+  if (selfTest && !background) {
+    await openWindow();
+    return;
+  }
+  try {
+    const icon = nativeImage.createFromPath(assets.get("suite-assets://icons/sweet-suite.png"));
+    tray = new Tray(icon.resize({ width: platform === "mac" ? 18 : 24 }));
+    tray.on("click", requestWindow);
+    publishState();
+  } catch (error) {
+    console.error("Could not create the Sweet Suite tray:", error);
+    tray?.destroy();
+    tray = undefined;
+  }
+  scheduleChecks();
+  if (selfTest && background) {
+    const passed = Boolean(tray && BrowserWindow.getAllWindows().length === 0);
+    console.log(passed ? "Sweet Suite background smoke test passed" : "Sweet Suite background smoke test failed");
+    app.exit(passed ? 0 : 1);
+    return;
+  }
+  if (!background || showRequested || !tray) await showWindow();
 }
 
 async function openWindow() {
   window = new BrowserWindow({
-    width: 1100, height: 760, minWidth: 660, minHeight: 480, show: !selfTest,
+    width: 1100, height: 760, minWidth: 660, minHeight: 480, show: false,
     backgroundColor: "#edf6f2",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -206,6 +373,14 @@ async function openWindow() {
     },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.on("close", (event) => {
+    if (!tray || quitting) return;
+    event.preventDefault();
+    window.hide();
+    window.setSkipTaskbar(true);
+    app.dock?.hide();
+  });
+  window.on("closed", () => { window = undefined; });
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   await window.loadURL(pathToFileURL(path.join(__dirname, "ui/index.html")).href);
@@ -228,13 +403,19 @@ async function openWindow() {
 if (!selfTest && !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    if (window.isMinimized()) window.restore();
-    window.focus();
+  app.on("second-instance", (_event, argv) => {
+    if (!argv.includes(backgroundFlag)) requestWindow();
+  });
+  app.on("activate", (_event, hasVisibleWindows) => {
+    if (ready && !hasVisibleWindows) requestWindow();
   });
   app.whenReady().then(launch).catch((error) => {
     console.error(error);
     app.exit(1);
   });
 }
-app.on("window-all-closed", () => app.quit());
+app.on("before-quit", () => {
+  quitting = true;
+  clearInterval(timer);
+});
+app.on("window-all-closed", () => { if (!tray) app.quit(); });

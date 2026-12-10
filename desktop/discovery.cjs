@@ -45,7 +45,7 @@ function matchInventory(records, catalog, platform) {
     const version = metadataVersion || versioned?.[1] || "";
     const variant = id === "s3-organizer" && labels.some((label) => /^powers3browser/i.test(label)) ? "power" : "";
     if (!detected[id] || (!detected[id].version && version) || newerVersion(version, detected[id].version)) {
-      detected[id] = { version, variant };
+      detected[id] = { version, variant, launchPath: record.launchPath, packageName: record.packageName };
     }
   }
   return detected;
@@ -59,7 +59,7 @@ async function readMacBundle(bundle) {
     const version = [info.CFBundleShortVersionString, info.CFBundleVersion]
       .find((value) => versionParts(value)?.some(Boolean));
     return { name: path.basename(bundle), displayName: info.CFBundleDisplayName || info.CFBundleName,
-      identifier: info.CFBundleIdentifier, version };
+      identifier: info.CFBundleIdentifier, version, launchPath: bundle };
   } catch {
     return null;
   }
@@ -82,17 +82,21 @@ $roots = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
   'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
   'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
 ConvertTo-Json -Compress -InputObject @(Get-ItemProperty $roots -ErrorAction SilentlyContinue |
-  Where-Object DisplayName | Select-Object DisplayName,DisplayVersion)`;
+  Where-Object DisplayName | Select-Object DisplayName,DisplayVersion,DisplayIcon)`;
   const { stdout } = await exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command],
     { windowsHide: true, timeout: 10000, maxBuffer: 4 * 1024 * 1024 });
-  return JSON.parse(stdout).map(({ DisplayName, DisplayVersion }) => ({ name: DisplayName, version: DisplayVersion }));
+  return JSON.parse(stdout).map(({ DisplayName, DisplayVersion, DisplayIcon }) => {
+    const target = typeof DisplayIcon === "string" ? DisplayIcon.trim().replace(/,-?\d+$/, "").replace(/^"|"$/g, "") : "";
+    const launchPath = /^[a-z]:\\.+\.exe$/i.test(target) && !/unins|setup|update\.exe$/i.test(path.basename(target)) ? target : "";
+    return { name: DisplayName, version: DisplayVersion, launchPath };
+  });
 }
 
 async function linuxInventory() {
   const { stdout } = await exec("/usr/bin/dpkg-query", ["-W", "-f=${db:Status-Status}\t${Package}\t${Version}\n"],
     { timeout: 5000, maxBuffer: 4 * 1024 * 1024 });
   return stdout.trim().split("\n").map((line) => line.split("\t"))
-    .filter(([status]) => status === "installed").map(([, name, version]) => ({ name, version }));
+    .filter(([status]) => status === "installed").map(([, name, version]) => ({ name, version, packageName: name }));
 }
 
 async function discover(catalog, platform) {
