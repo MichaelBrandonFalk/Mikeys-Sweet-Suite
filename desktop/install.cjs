@@ -60,8 +60,7 @@ async function markInternetDownload(file, platform) {
   }
 }
 
-async function installMacArchive(file, identify, confirmTarget) {
-  const applications = "/Applications";
+async function installMacArchive(file, identify, confirmTarget, applications = "/Applications") {
   const stagingRoot = path.join(applications, ".sweet-suite-install");
   await mkdir(stagingRoot, { mode: 0o700 }).catch((error) => {
     if (error.code !== "EEXIST") throw error;
@@ -79,15 +78,15 @@ async function installMacArchive(file, identify, confirmTarget) {
       .filter((item) => item.isDirectory() && item.name.endsWith(".app"));
     if (bundles.length !== 1) return null;
     const bundle = path.join(unpacked, bundles[0].name);
-    await markInternetDownload(bundle, "mac");
     const identity = await identify(bundle);
     if (!identity) return null;
     try {
       await exec("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle], { timeout: 60000 });
-      await exec("/usr/sbin/spctl", ["--assess", "--type", "execute", bundle], { timeout: 60000 });
     } catch {
       return null;
     }
+    // Copying a bundle does not approve it to run. Preserve first-launch checks.
+    await markInternetDownload(bundle, "mac");
     const target = await confirmTarget(identity, path.join(applications, bundles[0].name));
     if (!target || path.dirname(target) !== applications) return null;
     const existing = await lstat(target).catch((error) => {

@@ -256,7 +256,7 @@ async function installApp(entry) {
         }
         return current || defaultPath;
       }).catch(() => null);
-      if (destination) return "Installed in Applications";
+      if (destination) return "Installed in Applications · macOS may ask for approval on first open";
     }
     if (["exe", "msi", "deb", "dmg", "pkg"].includes(asset.format) || (platform === "mac" && asset.format === "zip")) {
       reportInstall(entry.id, "Opening system installer");
