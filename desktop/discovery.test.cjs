@@ -11,12 +11,15 @@ test("recognizes Mac bundle versions and versioned filenames with placeholder me
     { name: "Iconik Locator 7.0.10_arm64.app", version: "0.0.0" },
     { name: "PowerS3Browser_v1_32.app", version: "0.0.0" },
     { name: "Rally Connect Input CSV Maker Lite V1.1.app", version: "1.1" },
+    { name: "Rally Connect Input CSV Maker V1.60.app", version: "1.60" },
   ], catalog, "mac");
   assert.equal(found["little-brain"].version, "0.4.0");
   assert.equal(found["local-file-renamer"].version, "1.12");
   assert.equal(found["iconik-locator"].version, "7.0.10");
   assert.equal(found["s3-organizer"].variant, "power");
-  assert.equal(found["rally-connect-input-csv-maker-downloads"], undefined);
+  assert.equal(found["rally-connect-input-csv-maker-lite-downloads"].version, "1.1");
+  assert.equal(matchInventory([{ name: "Rally Connect Input CSV Maker V1.60.app", version: "1.60" }],
+    catalog, "mac")["rally-connect-input-csv-maker-lite-downloads"], undefined);
 });
 
 test("recognizes Windows installer records and Linux packages without inventing versions", () => {

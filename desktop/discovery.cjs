@@ -13,7 +13,7 @@ const aliases = {
   "cussbuster2000": ["org.brandonfalk.SrtProfanityChecker"],
   "te-tool": ["TE Tool", "TE Tool Version A11", "TE Tool Version", "org.brandon.falk.TEToolVersion3"],
   "te-tool-iconik-lite-version": ["TE Tool Iconik Lite Version", "com.michaelbrandonfalk.tetooliconiklite"],
-  "rally-connect-input-csv-maker-downloads": ["Rally Connect Input CSV Maker"],
+  "rally-connect-input-csv-maker-lite-downloads": ["rally-connect-input-csv-maker-lite", "com.michaelbrandonfalk.rally-connect-input-csv-maker-lite.v1-1"],
   "11labs_litecaptionmaker": ["ElevenLabs Helper", "com.elevenlabshelper.app", "elevenlabs-lite-caption-maker"],
   "github-snapshot-backup-lite": ["GithubSnapshot", "GithubSnapshot Lite"],
 };

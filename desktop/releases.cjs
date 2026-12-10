@@ -174,10 +174,13 @@ async function pageRelease(entry, platform, arch, fetchPage = fetch) {
   if (!response.ok) throw Error(`Project page returned HTTP ${response.status}`);
   const html = await response.text();
   const versions = {};
-  for (const [, href] of html.matchAll(/\bhref=["']([^"']+\.zip)["']/gi)) {
+  for (const [, href] of html.matchAll(/\bhref=["']([^"']+\.(?:zip|deb|tar\.gz))["']/gi)) {
     const filename = decodeURIComponent(new URL(href, entry.site).pathname.split("/").pop());
     if (!compatibleAsset(filename, platform, arch)) continue;
-    const match = /^(s3Organizer|PowerS3Browser|Rally Connect Input CSV Maker)[_ -]v(\d+(?:[._]\d+)+)/i.exec(filename);
+    const pattern = entry.id === "rally-connect-input-csv-maker-lite-downloads"
+      ? /^(Rally_Connect_Lite)_v(\d+(?:[._]\d+)+)/i
+      : /^(s3Organizer|PowerS3Browser)[_ -]v(\d+(?:[._]\d+)+)/i;
+    const match = pattern.exec(filename);
     if (!match) continue;
     const key = /^PowerS3Browser$/i.test(match[1]) ? "power" : "standard";
     const version = match[2].replaceAll("_", ".");

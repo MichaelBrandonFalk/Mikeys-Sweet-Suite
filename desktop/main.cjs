@@ -39,7 +39,7 @@ let quitting = false;
 let opening;
 let ready = false;
 let showRequested = false;
-const pageSources = new Set(["s3-organizer", "rally-connect-input-csv-maker-downloads"]);
+const pageSources = new Set(["s3-organizer", "rally-connect-input-csv-maker-lite-downloads"]);
 
 function saveState() {
   writeFileSync(stateFile + ".tmp", JSON.stringify(state), { mode: 0o600 });

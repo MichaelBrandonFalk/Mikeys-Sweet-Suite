@@ -14,7 +14,7 @@ A public GitHub Pages landing page for Michael Brandon Falk's other public GitHu
 - TE Tool Downloads
 - TE Tool - Iconik Lite Version
 - Local File Renamer
-- Rally Connect Input CSV Maker
+- Rally Connect Input CSV Maker Lite
 - HISTI
 - Iconik Locator
 - ElevenLabs Lite Caption Maker
