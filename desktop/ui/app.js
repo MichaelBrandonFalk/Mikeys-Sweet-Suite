@@ -3,6 +3,7 @@ const search = document.querySelector("#search");
 const platform = document.querySelector("#platform");
 const status = document.querySelector("#status");
 const refreshButton = document.querySelector("#refresh");
+const updateAll = document.querySelector("#update-all");
 const dialog = document.querySelector("#version-dialog");
 const versionField = document.querySelector("#version");
 const names = { mac: "macOS", windows: "Windows", linux: "Linux", web: "Web" };
@@ -10,7 +11,44 @@ let state;
 let selected = "apps";
 let editing;
 let installing = false;
-window.suite.onProgress((message) => { status.textContent = message; });
+window.suite.onProgress((id, progress) => {
+  if (!state) return;
+  state.installProgress[id] = progress;
+  const row = document.getElementById("progress-" + id);
+  if (row) drawProgress(row, progress);
+});
+
+function drawProgress(row, progress) {
+  row.hidden = !progress;
+  if (!progress) return;
+  const { label, received, total } = progress;
+  const text = element("span", label + (received ? ` · ${Math.floor(received / 1024 ** 2)} MB` : ""));
+  row.replaceChildren(text);
+  if (label === "Downloading") {
+    const meter = element("progress");
+    meter.setAttribute("aria-label", "Download progress");
+    if (total > 0) {
+      meter.max = total;
+      meter.value = Math.min(received, total);
+    }
+    row.append(meter);
+  }
+}
+
+async function runUpdate(id) {
+  installing = true;
+  render();
+  try {
+    status.textContent = await (id ? window.suite.install(id) : window.suite.updateAll());
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    installing = false;
+    render();
+  }
+}
+
+updateAll.addEventListener("click", () => runUpdate());
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -50,26 +88,17 @@ function card(entry) {
   if (entry.current) info.push("Up to date");
   details.append(element("h2", entry.name), element("p", entry.description, "description"),
     element("p", info.join(" · "), "metadata"));
+  const progress = element("div", "", "install-progress");
+  progress.id = "progress-" + entry.id;
+  drawProgress(progress, state.installProgress[entry.id]);
+  details.append(progress);
   const actions = element("div", "", "actions");
   if (entry.canLaunch) {
     actions.append(action("Open", () => window.suite.open(entry.id, "launch"), !entry.update));
   }
   if (entry.canInstall && (!entry.detected || entry.update || !entry.installed)) {
-    const install = action(entry.update ? "Update" : "Install", async () => {
-      installing = true;
-      refreshButton.disabled = true;
-      status.textContent = "Preparing " + entry.name + "…";
-      render();
-      try {
-        status.textContent = await window.suite.install(entry.id);
-      } finally {
-        installing = false;
-        refreshButton.disabled = false;
-        state = await window.suite.scan();
-        render();
-      }
-    }, true);
-    install.disabled = installing;
+    const install = action(entry.update ? "Update" : "Install", () => runUpdate(entry.id), true);
+    install.disabled = installing || state.installing;
     actions.append(install);
   } else if (entry.download && !entry.canInstall) {
     actions.append(action("Download", () => window.suite.open(entry.id, "download")));
@@ -93,10 +122,14 @@ function render() {
   const terms = search.value.trim().toLowerCase().split(/\s+/);
   const entries = state.entries.filter((entry) =>
     (selected !== "installed" || entry.detected || entry.installed) &&
-    (selected !== "updates" || entry.update) &&
+    (selected !== "updates" || entry.update || state.installProgress[entry.id]) &&
     (!platform.value || entry.platforms.includes(platform.value)) &&
     terms.every((term) => (entry.name + " " + entry.description).toLowerCase().includes(term)));
   const updates = state.entries.filter((entry) => entry.update).length + Number(state.desktopUpdate);
+  const applicable = state.entries.filter((entry) => entry.update && entry.canInstall).length;
+  updateAll.hidden = selected !== "updates";
+  updateAll.disabled = !applicable || installing || state.installing;
+  updateAll.textContent = applicable ? `Update All (${applicable})` : "Update All";
   document.querySelector("#update-count").textContent = updates || "";
   document.querySelector("#desktop-update").hidden = !state.desktopUpdate;
   document.querySelector("#desktop-update-label").textContent = "Sweet Suite " + state.desktopLatest.replace("desktop-", "") + " is available";

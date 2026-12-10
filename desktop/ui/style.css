@@ -26,6 +26,11 @@ nav button[aria-current] { background: var(--surface); color: var(--teal); font-
 main { padding: 28px 24px; }
 header, .toolbar { display: flex; align-items: center; gap: 12px; }
 header { justify-content: space-between; margin-bottom: 16px; }
+header { flex-wrap: wrap; }
+header h1 { margin-right: auto; }
+.install-progress { display: grid; gap: 4px; margin-top: 8px; color: var(--muted); font-size: 12px; }
+.install-progress[hidden] { display: none; }
+.install-progress progress { width: min(220px, 100%); accent-color: var(--teal); }
 h1, h2, p { margin: 0; }
 h1 { font-size: 28px; }
 .primary { background: var(--teal); color: white; border-color: var(--teal); font-weight: 650; }

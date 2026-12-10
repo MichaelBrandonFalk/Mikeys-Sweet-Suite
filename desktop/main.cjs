@@ -7,9 +7,9 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const catalog = require("./catalog.json");
 const { projectRelease, releaseForApp, latestDesktopRelease, newerVersion, selectAsset, versionParts } = require("./releases.cjs");
-const { discover } = require("./discovery.cjs");
+const { discover, matchInventory, readMacBundle } = require("./discovery.cjs");
 const { configureStartup, startsInBackground, backgroundFlag } = require("./startup.cjs");
-const { downloadVerified, markInternetDownload, linuxDesktopFile } = require("./install.cjs");
+const { downloadVerified, markInternetDownload, linuxDesktopFile, versionedFilename, installMacArchive } = require("./install.cjs");
 const exec = promisify(execFile);
 
 const platform = { darwin: "mac", win32: "windows", linux: "linux" }[process.platform];
@@ -32,6 +32,7 @@ let startupError = "";
 let detected = {};
 let scanning;
 let installing = false;
+const installProgress = {};
 let tray;
 let timer;
 let quitting = false;
@@ -68,7 +69,7 @@ function view() {
     };
   });
   const desktopVersion = app.getVersion();
-  return { entries, platform, arch: process.arch, checked: state.checked,
+  return { entries, platform, arch: process.arch, checked: state.checked, installing, installProgress,
     error: [checkError, discoveryError, startupError].filter(Boolean).join(" "),
     version: desktopVersion, settings: state.settings,
     desktopLatest: state.desktopRelease?.version ?? "",
@@ -219,9 +220,7 @@ async function launchApp(id) {
   await exec("/usr/bin/gtk-launch", [path.basename(desktopFile, ".desktop")], { timeout: 10000 });
 }
 
-async function installApp(entry, sender) {
-  if (installing) throw Error("Another install or update is in progress.");
-  installing = true;
+async function installApp(entry) {
   let directory;
   let keepFile = false;
   try {
@@ -233,17 +232,38 @@ async function installApp(entry, sender) {
     const downloads = path.join(app.getPath("downloads"), "Sweet Suite");
     await mkdir(downloads, { recursive: true });
     directory = await mkdtemp(path.join(downloads, entry.id + "-"));
-    const file = path.join(directory, asset.name);
-    await downloadVerified(asset, file, (received, total) => {
-      if (!sender.isDestroyed()) sender.send("suite:progress",
-        `Downloading ${entry.name} · ${Math.floor(received / 1024 ** 2)} MB${total ? ` of ${Math.ceil(total / 1024 ** 2)} MB` : ""}`);
-    });
+    const file = path.join(directory, versionedFilename(asset, version));
+    reportInstall(entry.id, "Downloading", 0, 0);
+    await downloadVerified(asset, file, (received, total) => reportInstall(entry.id, "Downloading", received, total));
+    reportInstall(entry.id, "Verifying package");
     await markInternetDownload(file, platform);
     keepFile = true;
+    if (platform === "mac" && asset.format === "zip") {
+      reportInstall(entry.id, "Installing in Applications");
+      const destination = await installMacArchive(file, async (bundle) => {
+        const info = await readMacBundle(bundle);
+        const found = info && matchInventory([info], [entry], "mac")[entry.id];
+        if (!info?.identifier || !found?.version || found.variant !== (installed?.variant || "") ||
+            newerVersion(version, found.version) || newerVersion(found.version, version)) return null;
+        return info.identifier;
+      }, async (identifier, defaultPath, replacing) => {
+        const current = installed?.launchPath;
+        if (replacing) {
+          const info = await readMacBundle(defaultPath);
+          const found = info && matchInventory([info], [entry], "mac")[entry.id];
+          return current === defaultPath && info?.identifier === identifier &&
+            found?.version === installed?.version ? defaultPath : null;
+        }
+        return current || defaultPath;
+      }).catch(() => null);
+      if (destination) return "Installed in Applications";
+    }
     if (["exe", "msi", "deb", "dmg", "pkg"].includes(asset.format) || (platform === "mac" && asset.format === "zip")) {
+      reportInstall(entry.id, "Opening system installer");
       try {
         await openPath(file);
-        return `Opened the verified ${entry.name} package. Finish installing in the system window.`;
+        return platform === "mac" ? "Ready · finish in the system window and move the app to Applications if prompted"
+          : "Ready · finish in the system installer";
       } catch {
         shell.showItemInFolder(file);
         return "The system did not open the package. The verified file is in Downloads.";
@@ -252,8 +272,39 @@ async function installApp(entry, sender) {
     shell.showItemInFolder(file);
     return `Verified ${entry.name} ${version}. The portable download is in Downloads.`;
   } finally {
-    installing = false;
     if (directory && !keepFile) await rm(directory, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+function reportInstall(id, label, received, total) {
+  installProgress[id] = { label, received, total };
+  if (window && !window.isDestroyed()) window.webContents.send("suite:progress", id, installProgress[id]);
+}
+
+async function runInstallQueue(id) {
+  if (selfTest || installing) throw Error("Installation is unavailable right now.");
+  installing = true;
+  try {
+    await scan();
+    const entries = id ? [findEntry(id)] : view().entries.filter((entry) => entry.update && entry.canInstall);
+    if (!entries.length) return "No verified app updates are available.";
+    for (const entry of entries) reportInstall(entry.id, "Queued");
+    publishState();
+    let failed = 0;
+    for (const entry of entries) {
+      try {
+        reportInstall(entry.id, await installApp(entry));
+      } catch (error) {
+        failed++;
+        reportInstall(entry.id, "Failed · " + error.message);
+      }
+    }
+    await scan();
+    return failed ? `Queue finished with ${failed} failed. See the app status for details.`
+      : "Queue finished. Review any packages marked Ready.";
+  } finally {
+    installing = false;
+    publishState();
   }
 }
 
@@ -321,12 +372,8 @@ async function launch() {
     }
     throw Error("Unknown action");
   });
-  ipcMain.handle("suite:install", async (event, id) => {
-    if (selfTest || !window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) {
-      throw Error("Installation is unavailable from this window.");
-    }
-    return installApp(findEntry(id), event.sender);
-  });
+  handle("suite:install", (id) => runInstallQueue(findEntry(id).id));
+  handle("suite:update-all", () => runInstallQueue());
   handle("suite:installed", (id, version) => {
     const entry = findEntry(id);
     if (!entry.platforms.includes(platform) || typeof version !== "string" ||
@@ -385,13 +432,15 @@ async function openWindow() {
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   await window.loadURL(pathToFileURL(path.join(__dirname, "ui/index.html")).href);
   if (selfTest) {
+    await window.webContents.executeJavaScript(`document.querySelector('[data-view="updates"]').click()`);
     const passed = await window.webContents.executeJavaScript(`(async () => {
       const initial = await window.suite.view();
       const entry = initial.entries.find((app) => app.id === "little-brain");
       const updated = await window.suite.installed(entry.id, "0.4.0");
       const settings = await window.suite.settings("automaticChecks", false);
       const startup = await window.suite.settings("startup", false);
-      return initial.entries.length === 19 && initial.settings.startup && initial.settings.automaticChecks &&
+      return document.querySelector("#update-all").disabled &&
+        initial.entries.length === 19 && initial.settings.startup && initial.settings.automaticChecks &&
         !settings.settings.automaticChecks && !startup.settings.startup &&
         updated.entries.find((app) => app.id === entry.id).installed === "0.4.0";
     })()`);

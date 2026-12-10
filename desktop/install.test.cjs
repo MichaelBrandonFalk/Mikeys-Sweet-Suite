@@ -4,7 +4,13 @@ const { tmpdir } = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { downloadVerified } = require("./install.cjs");
+const { downloadVerified, versionedFilename } = require("./install.cjs");
+
+test("keeps existing version labels and adds missing versions before the full extension", () => {
+  assert.equal(versionedFilename({ name: "HISTI.V1_10.macOS.zip", format: "zip" }, "1.10.0"), "HISTI.V1_10.macOS.zip");
+  assert.equal(versionedFilename({ name: "Caption-Converter-arm64.zip", format: "zip" }, "1.1.2"), "Caption-Converter-arm64-v1.1.2.zip");
+  assert.equal(versionedFilename({ name: "Find-That-Text.tar.gz", format: "tar.gz" }, "1.8.1"), "Find-That-Text-v1.8.1.tar.gz");
+});
 
 test("writes matching downloads and removes files whose checksum fails", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "suite-download-test-"));

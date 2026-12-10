@@ -11,3 +11,5 @@ Launch at login and automatic update checks are enabled by default. Login launch
 - **Linux Mint:** Install the x64 DEB through Package Installer. The build is smoke-tested on Ubuntu 22.04, the base used by Mint 21.
 
 **Install** and **Update** download manifest-backed packages inside Sweet Suite and verify their published SHA-256 checksums before opening them. Complete installation in the OS installer, disk image, or archive utility. Portable packages are shown in Downloads. **Open** launches detected apps that have a system launcher. Internet download security metadata is applied on Mac and Windows, and each app remains subject to the operating system's approval.
+
+**Update All** queues verified updates and shows download progress and the result on each app. Downloaded filenames include the release version. On Mac, Sweet Suite can install a single-app ZIP in /Applications once its app identity, version, signature, and Gatekeeper assessment pass. Other packages use the normal system installation flow.

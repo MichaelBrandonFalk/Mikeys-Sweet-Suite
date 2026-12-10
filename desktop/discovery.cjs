@@ -106,4 +106,4 @@ async function discover(catalog, platform) {
   return matchInventory(records, catalog, platform);
 }
 
-module.exports = { discover, matchInventory };
+module.exports = { discover, matchInventory, readMacBundle };

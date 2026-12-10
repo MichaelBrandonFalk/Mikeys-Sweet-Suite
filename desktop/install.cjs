@@ -1,6 +1,7 @@
 const { createHash } = require("node:crypto");
 const { createWriteStream } = require("node:fs");
-const { rm, writeFile } = require("node:fs/promises");
+const { lstat, mkdir, mkdtemp, readdir, rename, rm, writeFile } = require("node:fs/promises");
+const path = require("node:path");
 const { Readable, Transform } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 const { execFile } = require("node:child_process");
@@ -8,6 +9,15 @@ const { promisify } = require("node:util");
 
 const exec = promisify(execFile);
 const maxBytes = 24 * 1024 ** 3;
+
+function versionedFilename(asset, version) {
+  const extension = "." + asset.format;
+  const stem = asset.name.slice(0, -extension.length);
+  const versions = stem.match(/\d+(?:[._]\d+)+/g) ?? [];
+  const normalize = (value) => value.replaceAll("_", ".").replace(/(?:\.0)+$/, "");
+  if (versions.some((value) => normalize(value) === normalize(version))) return asset.name;
+  return stem + "-v" + version + asset.name.slice(-extension.length);
+}
 
 async function downloadVerified(asset, destination, report, fetchAsset = fetch) {
   if (!/^[a-f0-9]{64}$/.test(asset.sha256)) throw Error("A verified installer is unavailable.");
@@ -50,10 +60,66 @@ async function markInternetDownload(file, platform) {
   }
 }
 
+async function installMacArchive(file, identify, confirmTarget) {
+  const applications = "/Applications";
+  const stagingRoot = path.join(applications, ".sweet-suite-install");
+  await mkdir(stagingRoot, { mode: 0o700 }).catch((error) => {
+    if (error.code !== "EEXIST") throw error;
+  });
+  const root = await lstat(stagingRoot);
+  if (!root.isDirectory() || root.uid !== process.getuid() || (root.mode & 0o077)) {
+    throw Error("The Applications staging folder could not be verified.");
+  }
+  const stage = await mkdtemp(path.join(stagingRoot, "app-"));
+  let retainBackup = false;
+  try {
+    const unpacked = path.join(stage, "unpacked");
+    await exec("/usr/bin/ditto", ["-x", "-k", file, unpacked], { timeout: 120000 });
+    const bundles = (await readdir(unpacked, { withFileTypes: true }))
+      .filter((item) => item.isDirectory() && item.name.endsWith(".app"));
+    if (bundles.length !== 1) return null;
+    const bundle = path.join(unpacked, bundles[0].name);
+    await markInternetDownload(bundle, "mac");
+    const identity = await identify(bundle);
+    if (!identity) return null;
+    try {
+      await exec("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle], { timeout: 60000 });
+      await exec("/usr/sbin/spctl", ["--assess", "--type", "execute", bundle], { timeout: 60000 });
+    } catch {
+      return null;
+    }
+    const target = await confirmTarget(identity, path.join(applications, bundles[0].name));
+    if (!target || path.dirname(target) !== applications) return null;
+    const existing = await lstat(target).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    const backup = path.join(stage, "previous.app");
+    if (existing) {
+      if (!existing.isDirectory() || !await confirmTarget(identity, target, true)) return null;
+      await rename(target, backup);
+      retainBackup = true;
+    }
+    try {
+      await rename(bundle, target);
+    } catch (error) {
+      if (retainBackup) {
+        await rename(backup, target);
+        retainBackup = false;
+      }
+      throw error;
+    }
+    retainBackup = false;
+    return target;
+  } finally {
+    if (!retainBackup) await rm(stage, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function linuxDesktopFile(packageName) {
   if (!/^[a-z0-9][a-z0-9+.-]+$/.test(packageName ?? "")) return "";
   const { stdout } = await exec("/usr/bin/dpkg-query", ["-L", packageName], { timeout: 5000 });
   return stdout.split("\n").find((file) => /^\/usr\/share\/applications\/[\w.+-]+\.desktop$/.test(file)) ?? "";
 }
 
-module.exports = { downloadVerified, markInternetDownload, linuxDesktopFile };
+module.exports = { downloadVerified, markInternetDownload, linuxDesktopFile, versionedFilename, installMacArchive };
