@@ -1,0 +1,83 @@
+name: Verify published desktop release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published desktop version, such as 1.4.7
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_VERSION: ${{ inputs.version }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify the published Windows installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid desktop version" }
+          $name = "Mikeys-Sweet-Suite-$env:RELEASE_VERSION-x64.exe"
+          gh release download "desktop-v$env:RELEASE_VERSION" -R "$env:GITHUB_REPOSITORY" -p $name -p SHA256SUMS.txt
+          if ($LASTEXITCODE -ne 0) { throw "Could not download release assets" }
+          $record = Get-Content SHA256SUMS.txt | Where-Object { ($_ -split '\s+', 2)[1] -eq $name }
+          if (!$record -or (Get-FileHash $name -Algorithm SHA256).Hash -ne ($record -split '\s+', 2)[0]) {
+            throw "Installer checksum mismatch"
+          }
+          $target = Join-Path $env:RUNNER_TEMP SweetSuite
+          $install = Start-Process -FilePath (Join-Path $PWD $name) -ArgumentList "/S", "/D=$target" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
+          $binary = Join-Path $target mikeys-sweet-suite.exe
+          $version = (Get-Item $binary).VersionInfo
+          if ("$($version.ProductMajorPart).$($version.ProductMinorPart).$($version.ProductBuildPart)" -ne $env:RELEASE_VERSION) {
+            throw "Installed product version mismatch"
+          }
+          foreach ($arguments in @("--self-test", "--self-test --sweet-suite-background")) {
+            $app = Start-Process -FilePath $binary -ArgumentList $arguments -PassThru -Wait
+            if ($app.ExitCode -ne 0) { throw "$arguments exited with $($app.ExitCode)" }
+          }
+
+  mint:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mint: '21.3'
+            image: linuxmintd/mint21.3-amd64:latest
+          - mint: '22'
+            image: linuxmintd/mint22-amd64:latest
+    name: Linux Mint ${{ matrix.mint }} package
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Verify the published Linux package
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          apt-get update -qq
+          apt-get install -y ca-certificates curl xvfb xauth dbus-x11
+          package="Mikeys-Sweet-Suite-${RELEASE_VERSION}-amd64.deb"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/desktop-v$RELEASE_VERSION"
+          curl -fsSLO --retry 3 "$base/$package"
+          curl -fsSLO --retry 3 "$base/SHA256SUMS.txt"
+          awk -v file="$package" '$2 == file { print; found=1 } END { exit !found }' SHA256SUMS.txt | sha256sum -c -
+          test "$(dpkg-deb -f "$package" Architecture)" = amd64
+          package_id=$(dpkg-deb -f "$package" Package)
+          apt-get install -y "./$package"
+          test "$(dpkg-query -W -f='${Version}' "$package_id")" = "$RELEASE_VERSION"
+          useradd -m suite-test
+          for mode in window background; do
+            args=(--self-test)
+            if [ "$mode" = background ]; then args+=(--sweet-suite-background); fi
+            runuser -u suite-test -- xvfb-run -a dbus-run-session -- mikeys-sweet-suite "${args[@]}"
+          done
