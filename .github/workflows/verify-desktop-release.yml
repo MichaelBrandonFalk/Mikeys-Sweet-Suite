@@ -77,7 +77,8 @@ jobs:
           test "$(dpkg-query -W -f='${Version}' "$package_id")" = "$RELEASE_VERSION"
           useradd -m suite-test
           for mode in window background; do
-            args=(--self-test)
+            # The CI container blocks Chromium's namespace sandbox. Keep this flag in the test only.
+            args=(--no-sandbox --self-test)
             if [ "$mode" = background ]; then args+=(--sweet-suite-background); fi
             runuser -u suite-test -- xvfb-run -a dbus-run-session -- mikeys-sweet-suite "${args[@]}"
           done
