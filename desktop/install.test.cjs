@@ -1,15 +1,49 @@
 const { createHash } = require("node:crypto");
-const { mkdtemp, readFile, rm } = require("node:fs/promises");
+const { execFileSync } = require("node:child_process");
+const { mkdir, mkdtemp, readFile, rm, writeFile } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { downloadVerified, versionedFilename } = require("./install.cjs");
+const { downloadVerified, installMacRelease, versionedFilename } = require("./install.cjs");
+const { readMacBundle } = require("./discovery.cjs");
 
 test("keeps existing version labels and adds missing versions before the full extension", () => {
   assert.equal(versionedFilename({ name: "HISTI.V1_10.macOS.zip", format: "zip" }, "1.10.0"), "HISTI.V1_10.macOS.zip");
   assert.equal(versionedFilename({ name: "Caption-Converter-arm64.zip", format: "zip" }, "1.1.2"), "Caption-Converter-arm64-v1.1.2.zip");
   assert.equal(versionedFilename({ name: "Find-That-Text.tar.gz", format: "tar.gz" }, "1.8.1"), "Find-That-Text-v1.8.1.tar.gz");
+});
+
+test("installs a matching nested Mac bundle over an existing nested copy", {
+  skip: process.platform !== "darwin",
+}, async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "suite-nested-install-"));
+  try {
+    const applications = path.join(directory, "Applications");
+    const existing = path.join(applications, "Vendor folder", "Example.app");
+    const payload = path.join(directory, "payload");
+    const archive = path.join(directory, "Example.zip");
+    async function bundle(target, version, identifier = "example.test") {
+      const contents = path.join(target, "Contents");
+      await mkdir(contents, { recursive: true });
+      await writeFile(path.join(contents, "Info.plist"), `<?xml version="1.0"?>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${identifier}</string>
+<key>CFBundleShortVersionString</key><string>${version}</string></dict></plist>`);
+    }
+    await bundle(existing, "1.0.0");
+    await bundle(path.join(payload, "Release folder", "Example.app"), "2.0.0");
+    await bundle(path.join(payload, "Other.app"), "2.0.0", "other.test");
+    execFileSync("/usr/bin/ditto", ["-c", "-k", payload, archive]);
+    const entry = { id: "example", name: "Example", platforms: ["mac"] };
+    assert.equal(await installMacRelease(archive, entry, "2.0.0", {
+      launchPath: existing, version: "1.0.0",
+    }, applications), existing);
+    assert.equal((await readMacBundle(existing)).version, "2.0.0");
+    assert.match(execFileSync("/usr/bin/xattr", ["-p", "com.apple.quarantine", existing], { encoding: "utf8" }),
+      /Mikeys Sweet Suite/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("writes matching downloads and removes files whose checksum fails", async () => {

@@ -8,6 +8,8 @@ const { pipeline } = require("node:stream/promises");
 const { setTimeout: delay } = require("node:timers/promises");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
+const { matchInventory, readMacBundle } = require("./discovery.cjs");
+const { newerVersion } = require("./releases.cjs");
 
 const exec = promisify(execFile);
 const maxBytes = 24 * 1024 ** 3;
@@ -103,28 +105,41 @@ async function markInternetDownload(file, platform) {
   }
 }
 
-async function singleMacApp(directory) {
-  const bundles = (await readdir(directory, { withFileTypes: true }))
-    .filter((item) => item.isDirectory() && item.name.endsWith(".app"));
-  return bundles.length === 1 ? path.join(directory, bundles[0].name) : null;
+async function macAppBundles(directory) {
+  const folders = (await readdir(directory, { withFileTypes: true }))
+    .filter((item) => item.isDirectory() && !item.name.startsWith(".") && item.name !== "__MACOSX");
+  const bundles = [];
+  for (const folder of folders) {
+    const child = path.join(directory, folder.name);
+    if (folder.name.endsWith(".app")) bundles.push(child);
+    else bundles.push(...await macAppBundles(child));
+  }
+  return bundles;
 }
 
 async function unpackMacApp(file, directory) {
+  if (file.toLowerCase().endsWith(".tar.gz")) {
+    await mkdir(directory, { mode: 0o700 });
+    await exec("/usr/bin/tar", ["-xf", file, "-C", directory], { timeout: 120000 });
+    return macAppBundles(directory);
+  }
   if (!file.toLowerCase().endsWith(".dmg")) {
     await exec("/usr/bin/ditto", ["-x", "-k", file, directory], { timeout: 120000 });
-    return singleMacApp(directory);
+    return macAppBundles(directory);
   }
   const mount = await mkdtemp(path.join(tmpdir(), "sweet-suite-dmg-"));
   const original = await lstat(mount);
   try {
     await exec("/usr/bin/hdiutil", ["attach", file, "-readonly", "-nobrowse", "-noautoopen",
       "-mountpoint", mount], { timeout: 120000 });
-    if ((await lstat(mount)).dev === original.dev) return null;
-    const source = await singleMacApp(mount);
-    if (!source) return null;
-    const bundle = path.join(directory, path.basename(source));
-    await exec("/usr/bin/ditto", [source, bundle], { timeout: 120000 });
-    return bundle;
+    if ((await lstat(mount)).dev === original.dev) return [];
+    const bundles = [];
+    for (const source of await macAppBundles(mount)) {
+      const bundle = path.join(directory, path.relative(mount, source));
+      await exec("/usr/bin/ditto", [source, bundle], { timeout: 120000 });
+      bundles.push(bundle);
+    }
+    return bundles;
   } finally {
     const mounted = await lstat(mount).catch(() => null);
     if (mounted && mounted.dev !== original.dev) {
@@ -149,26 +164,44 @@ async function installMacArchive(file, identify, confirmTarget, applications = "
   let retainBackup = false;
   try {
     const unpacked = path.join(stage, "unpacked");
-    const bundle = await unpackMacApp(file, unpacked);
-    if (!bundle) return null;
-    const identity = await identify(bundle);
-    if (!identity) return null;
-    try {
-      await exec("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle], { timeout: 60000 });
-    } catch {
-      return null;
+    const candidates = await unpackMacApp(file, unpacked);
+    const matches = [];
+    for (const bundle of candidates) {
+      const identity = await identify(bundle);
+      if (identity) matches.push({ bundle, identity });
     }
-    // Copying a bundle does not approve it to run. Preserve first-launch checks.
+    if (matches.length !== 1) throw Error("Expected one app matching the published name and version.");
+    const [{ bundle, identity }] = matches;
+    try {
+      await exec("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle], {
+        timeout: 60000, env: { ...process.env, LC_ALL: "C" },
+      });
+    } catch (error) {
+      // The archive checksum is verified before this call. macOS still decides whether the app can run.
+      if (error.code !== 1 || error.stderr?.trim() !== bundle + ": code object is not signed at all") {
+        throw Error("The app's code signature could not be verified.", { cause: error });
+      }
+    }
     await markInternetDownload(bundle, "mac");
     const target = await confirmTarget(identity, path.join(applications, path.basename(bundle)));
-    if (!target || path.dirname(target) !== applications) return null;
+    const relative = target && path.relative(applications, target);
+    if (!relative || relative.startsWith("..") || path.isAbsolute(relative) || !target.endsWith(".app")) {
+      throw Error("The installation path is outside Applications.");
+    }
+    let parent = path.dirname(target);
+    while (parent !== applications) {
+      if (!(await lstat(parent)).isDirectory()) throw Error("The installation folder could not be verified.");
+      parent = path.dirname(parent);
+    }
     const existing = await lstat(target).catch((error) => {
       if (error.code !== "ENOENT") throw error;
       return null;
     });
     const backup = path.join(stage, "previous.app");
     if (existing) {
-      if (!existing.isDirectory() || !await confirmTarget(identity, target, true)) return null;
+      if (!existing.isDirectory() || !await confirmTarget(identity, target, true)) {
+        throw Error("The existing app could not be verified for replacement.");
+      }
       await rename(target, backup);
       retainBackup = true;
     }
@@ -188,10 +221,29 @@ async function installMacArchive(file, identify, confirmTarget, applications = "
   }
 }
 
+async function installMacRelease(file, entry, version, installed, applications = "/Applications") {
+  return installMacArchive(file, async (bundle) => {
+    const info = await readMacBundle(bundle);
+    const match = info && matchInventory([info], [entry], "mac")[entry.id];
+    if (!info?.identifier || !match?.version || match.variant !== (installed?.variant || "") ||
+        newerVersion(version, match.version) || newerVersion(match.version, version)) return null;
+    return info.identifier;
+  }, async (identifier, target, replacing) => {
+    const current = installed?.launchPath;
+    if (!replacing) return current?.startsWith(applications + path.sep) ? current : target;
+    if (current !== target) return null;
+    const info = await readMacBundle(target);
+    const match = info && matchInventory([info], [entry], "mac")[entry.id];
+    const legacyIconikId = entry.id === "iconik-locator" && identifier === "com.michaelbrandonfalk.iconik-locator" &&
+      /^Iconik Locator \d+(?:\.\d+)+_(?:arm64|x64)$/.test(info?.identifier ?? "");
+    return match?.version === installed.version && (info?.identifier === identifier || legacyIconikId) ? target : null;
+  }, applications);
+}
+
 async function linuxDesktopFile(packageName) {
   if (!/^[a-z0-9][a-z0-9+.-]+$/.test(packageName ?? "")) return "";
   const { stdout } = await exec("/usr/bin/dpkg-query", ["-L", packageName], { timeout: 5000 });
   return stdout.split("\n").find((file) => /^\/usr\/share\/applications\/[\w.+-]+\.desktop$/.test(file)) ?? "";
 }
 
-module.exports = { downloadVerified, markInternetDownload, linuxDesktopFile, versionedFilename, installMacArchive };
+module.exports = { downloadVerified, markInternetDownload, linuxDesktopFile, versionedFilename, installMacRelease };

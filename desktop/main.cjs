@@ -7,9 +7,9 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const catalog = require("./catalog.json");
 const { projectRelease, releaseForApp, latestDesktopRelease, newerVersion, selectAsset, versionParts } = require("./releases.cjs");
-const { discover, matchInventory, readMacBundle } = require("./discovery.cjs");
+const { discover } = require("./discovery.cjs");
 const { configureStartup, startsInBackground, backgroundFlag } = require("./startup.cjs");
-const { downloadVerified, markInternetDownload, linuxDesktopFile, versionedFilename, installMacArchive } = require("./install.cjs");
+const { downloadVerified, markInternetDownload, linuxDesktopFile, versionedFilename, installMacRelease } = require("./install.cjs");
 const { prepareMacUpdate, startMacUpdate } = require("./self-update.cjs");
 const exec = promisify(execFile);
 
@@ -245,27 +245,12 @@ async function installApp(entry) {
     reportInstall(entry.id, "Verifying package");
     await markInternetDownload(file, platform);
     keepFile = true;
-    if (platform === "mac" && ["zip", "dmg"].includes(asset.format)) {
+    if (platform === "mac" && ["zip", "dmg", "tar.gz"].includes(asset.format)) {
       reportInstall(entry.id, "Installing in Applications");
-      const destination = await installMacArchive(file, async (bundle) => {
-        const info = await readMacBundle(bundle);
-        const found = info && matchInventory([info], [entry], "mac")[entry.id];
-        if (!info?.identifier || !found?.version || found.variant !== (installed?.variant || "") ||
-            newerVersion(version, found.version) || newerVersion(found.version, version)) return null;
-        return info.identifier;
-      }, async (identifier, defaultPath, replacing) => {
-        const current = installed?.launchPath;
-        if (replacing) {
-          const info = await readMacBundle(defaultPath);
-          const found = info && matchInventory([info], [entry], "mac")[entry.id];
-          return current === defaultPath && info?.identifier === identifier &&
-            found?.version === installed?.version ? defaultPath : null;
-        }
-        return current || defaultPath;
-      }).catch(() => null);
-      if (destination) return "Installed in Applications · macOS may ask for approval on first open";
+      await installMacRelease(file, entry, version, installed);
+      return "Installed in Applications · macOS may ask for approval on first open";
     }
-    if (["exe", "msi", "deb", "dmg", "pkg"].includes(asset.format) || (platform === "mac" && asset.format === "zip")) {
+    if (["exe", "msi", "deb", "pkg"].includes(asset.format)) {
       reportInstall(entry.id, "Opening system installer");
       try {
         await openPath(file);

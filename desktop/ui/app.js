@@ -147,7 +147,7 @@ function render() {
     terms.every((term) => (entry.name + " " + entry.description).toLowerCase().includes(term)));
   const updates = state.entries.filter((entry) => entry.update).length + Number(state.desktopUpdate);
   const applicable = state.entries.filter((entry) => entry.update && entry.canInstall).length;
-  updateAll.hidden = selected !== "updates";
+  updateAll.hidden = !(selected === "updates" || (selected === "apps" && applicable > 1));
   updateAll.disabled = !applicable || installing || state.installing || state.selfUpdating;
   updateAll.textContent = applicable ? `Update All (${applicable})` : "Update All";
   document.querySelector("#update-count").textContent = updates || "";
