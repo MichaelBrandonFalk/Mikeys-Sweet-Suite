@@ -31,3 +31,38 @@ test("writes matching downloads and removes files whose checksum fails", async (
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("retries a connection failure and a broken stream, but surfaces a missing release", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "suite-download-retry-"));
+  try {
+    const body = "verified installer";
+    const asset = { url: "https://example.com/installer.zip", sha256: createHash("sha256").update(body).digest("hex") };
+    const file = path.join(dir, "installer.zip");
+    let attempts = 0;
+    const retryLabels = [];
+    await downloadVerified(asset, file, (_received, _total, label) => {
+      if (label) retryLabels.push(label);
+    }, async () => {
+      attempts++;
+      if (attempts === 1) throw new TypeError("fetch failed");
+      if (attempts === 2) {
+        return new Response(new ReadableStream({
+          pull(controller) { controller.error(new TypeError("connection reset")); },
+        }));
+      }
+      return new Response(body);
+    });
+    assert.equal(attempts, 3);
+    assert.deepEqual(retryLabels, ["Retrying download", "Retrying download"]);
+    assert.equal(await readFile(file, "utf8"), body);
+
+    attempts = 0;
+    await assert.rejects(downloadVerified(asset, file, () => {}, async () => {
+      attempts++;
+      return new Response(null, { status: 404 });
+    }), /example\.com returned HTTP 404/);
+    assert.equal(attempts, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -161,7 +161,7 @@ function publicRelease(release) {
   if (!release || !versionParts(release.tag_name)) return null;
   return {
     version: release.tag_name,
-    assets: release.assets.map((asset) => ({ name: asset.name, url: asset.browser_download_url })),
+    assets: release.assets.map((asset) => ({ name: asset.name, url: asset.browser_download_url, digest: asset.digest })),
   };
 }
 
@@ -203,10 +203,29 @@ async function latestDesktopRelease(platform, arch, fetchRelease = fetch) {
     const name = `Mikeys-Sweet-Suite-${candidate.version.slice("desktop-v".length)}-${suffix}`;
     const asset = candidate.assets.find((asset) => asset.name === name && trustedDownload(repo, asset));
     if (asset && (!latest || newerVersion(candidate.version, latest.version))) {
-      latest = { version: candidate.version, asset };
+      const checksums = candidate.assets.find((item) => item.name === "SHA256SUMS.txt" && trustedDownload(repo, item));
+      latest = { version: candidate.version, asset, checksums };
     }
   }
   return latest;
 }
 
-module.exports = { latestRelease, latestDesktopRelease, pageRelease, projectRelease, releaseForApp, newerVersion, selectAsset, versionParts };
+async function desktopChecksum(release, fetchChecksum = fetch) {
+  const repo = "Mikeys-Sweet-Suite";
+  if (!trustedDownload(repo, release.asset)) throw Error("Unrecognized Sweet Suite download.");
+  const digest = /^sha256:([a-f0-9]{64})$/i.exec(release.asset.digest ?? "");
+  if (digest) return digest[1].toLowerCase();
+  if (release.checksums?.name !== "SHA256SUMS.txt" || !trustedDownload(repo, release.checksums) ||
+      new URL(release.asset.url).pathname.split("/")[5] !== new URL(release.checksums.url).pathname.split("/")[5]) {
+    throw Error("No checksum is available. Check for updates and try again.");
+  }
+  const response = await fetchChecksum(release.checksums.url, { signal: AbortSignal.timeout(10000) });
+  if (!response.ok) throw Error("Could not download the update checksum.");
+  for (const line of (await response.text()).split(/\r?\n/)) {
+    const match = /^([a-f0-9]{64})\s+\*?(.+)$/i.exec(line);
+    if (match?.[2] === release.asset.name) return match[1].toLowerCase();
+  }
+  throw Error("No checksum matches the update package.");
+}
+
+module.exports = { latestRelease, latestDesktopRelease, desktopChecksum, pageRelease, projectRelease, releaseForApp, newerVersion, selectAsset, versionParts };

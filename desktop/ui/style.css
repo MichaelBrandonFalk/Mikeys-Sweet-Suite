@@ -22,7 +22,7 @@ button:disabled { opacity: .65; cursor: wait; }
 nav { display: grid; gap: 4px; }
 nav button { display: flex; justify-content: space-between; background: transparent; border-color: transparent; text-align: left; }
 nav button[aria-current] { background: var(--surface); color: var(--teal); font-weight: 700; }
-.build { margin-top: auto; color: var(--muted); font-size: 12px; }
+.build { margin-top: 3px; color: var(--muted); font-size: 12px; font-weight: 500; }
 main { padding: 28px 24px; }
 header, .toolbar { display: flex; align-items: center; gap: 12px; }
 header { justify-content: space-between; margin-bottom: 16px; }
@@ -37,6 +37,12 @@ h1 { font-size: 28px; }
 .primary:hover { background: #0c5146; }
 .toolbar input { width: min(330px, 100%); min-width: 0; }
 #status { min-height: 36px; padding: 8px 0; color: var(--muted); font-size: 13px; }
+#approval-note { margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+#approval-help { padding: 2px 4px; color: var(--teal); text-decoration: underline; background: transparent; border-color: transparent; }
+#approval-dialog { padding: 20px; line-height: 1.45; }
+#approval-dialog ol { padding-left: 20px; }
+#approval-dialog li + li { margin-top: 8px; }
+#approval-dialog form { display: flex; justify-content: flex-end; }
 .update-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--teal); border-radius: 8px; background: var(--surface); }
 .update-banner[hidden] { display: none; }
 #settings-status:empty { display: none; }

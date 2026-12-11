@@ -10,14 +10,16 @@
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand"><img src="suite-assets://icons/sweet-suite.png" alt=""> Mikey's Sweet Suite</div>
+    <div class="brand">
+      <img src="suite-assets://icons/sweet-suite.png" alt="">
+      <div>Mikey's Sweet Suite <div class="build" id="build"></div></div>
+    </div>
     <nav aria-label="Library views">
       <button type="button" data-view="apps" aria-current="page">All apps</button>
       <button type="button" data-view="installed">Installed</button>
       <button type="button" data-view="updates">Updates <span id="update-count"></span></button>
       <button type="button" id="open-settings">Settings</button>
     </nav>
-    <div class="build" id="build"></div>
   </aside>
   <main>
     <header>
@@ -40,8 +42,23 @@
       <strong id="desktop-update-label"></strong>
       <button type="button" id="download-desktop">Download update</button>
     </div>
+    <p id="self-update-status" role="status" hidden></p>
+    <p id="approval-note" hidden>macOS may ask you to approve each app the first time you open it after an install or update. <button type="button" id="approval-help">How to open an app</button></p>
     <div id="library"></div>
   </main>
+  <dialog id="approval-dialog" aria-labelledby="approval-title" aria-describedby="approval-intro">
+    <h2 id="approval-title">Opening apps after an update</h2>
+    <p id="approval-intro">macOS may ask for approval each time you install or update Sweet Suite or another app.</p>
+    <ol>
+      <li>After installation, open the app from <strong>Finder → Applications</strong>. If Sweet Suite closes and doesn’t reopen, open it from there too.</li>
+      <li>If macOS says it can’t verify the developer and you trust the download, open <strong>System Settings → Privacy &amp; Security</strong> and choose <strong>Open Anyway</strong> if it appears. Follow the macOS prompt to confirm.</li>
+      <li>If macOS says the app is damaged or contains malware, leave it closed and contact the app’s developer.</li>
+    </ol>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="cancel" id="approval-cancel">Cancel</button>
+      <button type="submit" value="proceed" class="primary" id="approval-proceed">Done</button>
+    </form>
+  </dialog>
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <h2 id="settings-title">Settings</h2>
     <form method="dialog">

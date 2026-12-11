@@ -4,6 +4,9 @@ const platform = document.querySelector("#platform");
 const status = document.querySelector("#status");
 const refreshButton = document.querySelector("#refresh");
 const updateAll = document.querySelector("#update-all");
+const desktopUpdateButton = document.querySelector("#download-desktop");
+const selfUpdateStatus = document.querySelector("#self-update-status");
+const approvalDialog = document.querySelector("#approval-dialog");
 const dialog = document.querySelector("#version-dialog");
 const versionField = document.querySelector("#version");
 const names = { mac: "macOS", windows: "Windows", linux: "Linux", web: "Web" };
@@ -35,7 +38,21 @@ function drawProgress(row, progress) {
   }
 }
 
-async function runUpdate(id) {
+async function showApprovalGuide(label = "") {
+  if (state.platform !== "mac") return true;
+  if (approvalDialog.open) return false;
+  document.querySelector("#approval-proceed").textContent = label || "Done";
+  document.querySelector("#approval-cancel").hidden = !label;
+  approvalDialog.returnValue = "cancel";
+  approvalDialog.showModal();
+  await new Promise((resolve) => approvalDialog.addEventListener("close", resolve, { once: true }));
+  return approvalDialog.returnValue === "proceed";
+}
+
+document.querySelector("#approval-help").addEventListener("click", () => showApprovalGuide());
+
+async function runUpdate(id, label) {
+  if (!await showApprovalGuide(label)) return;
   installing = true;
   render();
   try {
@@ -48,7 +65,7 @@ async function runUpdate(id) {
   }
 }
 
-updateAll.addEventListener("click", () => runUpdate());
+updateAll.addEventListener("click", () => runUpdate(undefined, "Update All"));
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -97,11 +114,14 @@ function card(entry) {
     actions.append(action("Open", () => window.suite.open(entry.id, "launch"), !entry.update));
   }
   if (entry.canInstall && (!entry.detected || entry.update || !entry.installed)) {
-    const install = action(entry.update ? "Update" : "Install", () => runUpdate(entry.id), true);
-    install.disabled = installing || state.installing;
+    const label = entry.update ? "Update" : "Install";
+    const install = action(label, () => runUpdate(entry.id, label), true);
+    install.disabled = installing || state.installing || state.selfUpdating;
     actions.append(install);
   } else if (entry.download && !entry.canInstall) {
-    actions.append(action("Download", () => window.suite.open(entry.id, "download")));
+    actions.append(action("Download", async () => {
+      if (await showApprovalGuide("Download")) await window.suite.open(entry.id, "download");
+    }));
   }
   actions.append(action("Project site", () => window.suite.open(entry.id, "site"), !actions.childElementCount));
   if (entry.platforms.includes(state.platform) && (!entry.detected || !entry.installed || entry.manual)) {
@@ -128,12 +148,20 @@ function render() {
   const updates = state.entries.filter((entry) => entry.update).length + Number(state.desktopUpdate);
   const applicable = state.entries.filter((entry) => entry.update && entry.canInstall).length;
   updateAll.hidden = selected !== "updates";
-  updateAll.disabled = !applicable || installing || state.installing;
+  updateAll.disabled = !applicable || installing || state.installing || state.selfUpdating;
   updateAll.textContent = applicable ? `Update All (${applicable})` : "Update All";
   document.querySelector("#update-count").textContent = updates || "";
   document.querySelector("#desktop-update").hidden = !state.desktopUpdate;
-  document.querySelector("#desktop-update-label").textContent = "Sweet Suite " + state.desktopLatest.replace("desktop-", "") + " is available";
-  document.querySelector("#build").textContent = `v${state.version} · ${names[state.platform]} · ${state.arch}`;
+  document.querySelector("#desktop-update-label").textContent = state.selfUpdateProgress ||
+    "Sweet Suite " + state.desktopLatest.replace("desktop-", "") + " is available";
+  desktopUpdateButton.textContent = state.canSelfUpdate ? "Update & Restart" : "Download update";
+  desktopUpdateButton.disabled = installing || state.installing || state.selfUpdating;
+  selfUpdateStatus.textContent = state.selfUpdateStatus;
+  selfUpdateStatus.hidden = !state.selfUpdateStatus;
+  document.querySelector("#approval-note").hidden = state.platform !== "mac";
+  const build = document.querySelector("#build");
+  build.textContent = `Version ${state.version}`;
+  build.title = `${names[state.platform]} · ${state.arch}`;
   const emptyMessage = search.value.trim() || platform.value ? "No matching apps." :
     selected === "updates" ? "No app updates found." : "No installed Sweet Suite apps found.";
   library.replaceChildren(...(entries.length ? entries.map(card) : [element("p", emptyMessage, "empty")]));
@@ -170,19 +198,28 @@ for (const key of ["startup", "automaticChecks"]) {
     try {
       state = await window.suite.settings(key, input.checked);
       settingsStatus.textContent = "";
-    } catch {
+    } catch (error) {
       input.checked = state.settings[key];
-      settingsStatus.textContent = "Could not save the setting.";
+      const message = error.message.match(/Move Sweet Suite to Applications before enabling Launch at login\./);
+      settingsStatus.textContent = message?.[0] ?? "Could not save the setting.";
     } finally {
       input.disabled = false;
     }
   });
 }
-document.querySelector("#download-desktop").addEventListener("click", async () => {
+window.suite.onSelfUpdateProgress((message) => {
+  state.selfUpdateProgress = message;
+  document.querySelector("#desktop-update-label").textContent = message;
+});
+desktopUpdateButton.addEventListener("click", async () => {
+  if (!await showApprovalGuide(desktopUpdateButton.textContent)) return;
+  desktopUpdateButton.disabled = true;
   try {
     await window.suite.desktopUpdate();
-  } catch {
-    status.textContent = "Could not open the Sweet Suite download.";
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    render();
   }
 });
 window.addEventListener("focus", async () => {

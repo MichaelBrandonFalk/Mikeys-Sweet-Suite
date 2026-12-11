@@ -12,4 +12,7 @@ contextBridge.exposeInMainWorld("suite", {
   installed: (id, version) => ipcRenderer.invoke("suite:installed", id, version),
   settings: (key, enabled) => ipcRenderer.invoke("suite:settings", key, enabled),
   desktopUpdate: () => ipcRenderer.invoke("suite:desktop-update"),
+  onSelfUpdateProgress: (callback) => {
+    ipcRenderer.on("suite:self-update-progress", (_event, message) => callback(message));
+  },
 });

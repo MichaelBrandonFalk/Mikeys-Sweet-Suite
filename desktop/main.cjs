@@ -1,5 +1,5 @@
 const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, protocol, shell } = require("electron");
-const { readFileSync, writeFileSync, renameSync } = require("node:fs");
+const { readFileSync, writeFileSync, renameSync, unlinkSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { access, mkdir, mkdtemp, rm } = require("node:fs/promises");
@@ -10,6 +10,7 @@ const { projectRelease, releaseForApp, latestDesktopRelease, newerVersion, selec
 const { discover, matchInventory, readMacBundle } = require("./discovery.cjs");
 const { configureStartup, startsInBackground, backgroundFlag } = require("./startup.cjs");
 const { downloadVerified, markInternetDownload, linuxDesktopFile, versionedFilename, installMacArchive } = require("./install.cjs");
+const { prepareMacUpdate, startMacUpdate } = require("./self-update.cjs");
 const exec = promisify(execFile);
 
 const platform = { darwin: "mac", win32: "windows", linux: "linux" }[process.platform];
@@ -32,6 +33,9 @@ let startupError = "";
 let detected = {};
 let scanning;
 let installing = false;
+let selfUpdating = false;
+let selfUpdateProgress = "";
+let selfUpdateStatus = "";
 const installProgress = {};
 let tray;
 let timer;
@@ -70,6 +74,8 @@ function view() {
   });
   const desktopVersion = app.getVersion();
   return { entries, platform, arch: process.arch, checked: state.checked, installing, installProgress,
+    canSelfUpdate: platform === "mac" && app.isPackaged,
+    selfUpdating, selfUpdateProgress, selfUpdateStatus,
     error: [checkError, discoveryError, startupError].filter(Boolean).join(" "),
     version: desktopVersion, settings: state.settings,
     desktopLatest: state.desktopRelease?.version ?? "",
@@ -234,11 +240,12 @@ async function installApp(entry) {
     directory = await mkdtemp(path.join(downloads, entry.id + "-"));
     const file = path.join(directory, versionedFilename(asset, version));
     reportInstall(entry.id, "Downloading", 0, 0);
-    await downloadVerified(asset, file, (received, total) => reportInstall(entry.id, "Downloading", received, total));
+    await downloadVerified(asset, file, (received, total, label = "Downloading") =>
+      reportInstall(entry.id, label, received, total));
     reportInstall(entry.id, "Verifying package");
     await markInternetDownload(file, platform);
     keepFile = true;
-    if (platform === "mac" && asset.format === "zip") {
+    if (platform === "mac" && ["zip", "dmg"].includes(asset.format)) {
       reportInstall(entry.id, "Installing in Applications");
       const destination = await installMacArchive(file, async (bundle) => {
         const info = await readMacBundle(bundle);
@@ -282,7 +289,7 @@ function reportInstall(id, label, received, total) {
 }
 
 async function runInstallQueue(id) {
-  if (selfTest || installing) throw Error("Installation is unavailable right now.");
+  if (selfTest || installing || selfUpdating) throw Error("Installation is unavailable right now.");
   installing = true;
   try {
     await scan();
@@ -312,6 +319,15 @@ async function launch() {
   const background = startsInBackground();
   if (background) app.dock?.hide();
   stateFile = path.join(app.getPath("userData"), "library.json");
+  const updateStatusFile = path.join(app.getPath("userData"), "self-update-status");
+  if (!selfTest) {
+    try {
+      selfUpdateStatus = readFileSync(updateStatusFile, "utf8").trim();
+      unlinkSync(updateStatusFile);
+    } catch (error) {
+      if (error.code !== "ENOENT") console.error(error);
+    }
+  }
   state = { installed: {}, releases: {}, checked: 0, desktopRelease: null,
     settings: { startup: true, automaticChecks: true } };
   if (!selfTest) {
@@ -325,8 +341,9 @@ async function launch() {
   if (app.isPackaged && !selfTest) {
     try {
       await configureStartup(app, state.settings.startup);
-    } catch {
-      startupError = "Could not apply the launch-at-login setting.";
+    } catch (error) {
+      startupError = error.message.startsWith("Move Sweet Suite") ? error.message :
+        "Could not apply the launch-at-login setting.";
     }
   }
   protocol.handle("suite-assets", (request) => {
@@ -354,12 +371,34 @@ async function launch() {
     if (key === "automaticChecks") scheduleChecks();
     return view();
   });
-  handle("suite:desktop-update", () => {
-    if (newerVersion(state.desktopRelease?.version, app.getVersion())) {
-      const release = state.desktopRelease;
-      const asset = selectAsset({ repo: "Mikeys-Sweet-Suite", direct: true },
-        { assets: [release.asset] }, platform, process.arch);
-      if (asset) return shell.openExternal(asset.url);
+  handle("suite:desktop-update", async () => {
+    if (selfTest || installing || selfUpdating) throw Error("An installation is already in progress.");
+    const release = state.desktopRelease;
+    if (!newerVersion(release?.version, app.getVersion())) throw Error("No Sweet Suite update is available.");
+    const asset = selectAsset({ repo: "Mikeys-Sweet-Suite", direct: true },
+      { assets: [release.asset] }, platform, process.arch);
+    if (!asset) throw Error("No update package is available for this computer.");
+    if (platform !== "mac" || !app.isPackaged) return shell.openExternal(asset.url);
+    selfUpdating = true;
+    selfUpdateStatus = "";
+    selfUpdateProgress = "Preparing Sweet Suite update…";
+    publishState();
+    let staged;
+    try {
+      staged = await prepareMacUpdate(release, process.execPath, (message) => {
+        selfUpdateProgress = message;
+        if (window && !window.isDestroyed()) window.webContents.send("suite:self-update-progress", message);
+      });
+      selfUpdateProgress = "Restarting Sweet Suite…";
+      publishState();
+      await startMacUpdate(staged, updateStatusFile);
+      setImmediate(() => app.quit());
+    } catch (error) {
+      if (staged) await rm(staged.stage, { recursive: true, force: true }).catch(() => {});
+      selfUpdating = false;
+      selfUpdateProgress = "";
+      publishState();
+      throw error;
     }
   });
   handle("suite:open", (id, kind) => {
@@ -406,6 +445,21 @@ async function launch() {
     return;
   }
   if (!background || showRequested || !tray) await showWindow();
+  const receiptIndex = process.argv.indexOf("--sweet-suite-update-receipt");
+  if (receiptIndex !== -1) {
+    const receipt = process.argv[receiptIndex + 1];
+    const bundle = path.resolve(path.dirname(process.execPath), "../..");
+    if (receipt && path.dirname(path.dirname(receipt)) === path.dirname(bundle) &&
+        path.basename(path.dirname(receipt)).startsWith(".sweet-suite-update-") && path.basename(receipt) === "restarted") {
+      try {
+        writeFileSync(receipt, "", { flag: "wx", mode: 0o600 });
+        selfUpdateStatus = "Sweet Suite updated successfully.";
+        publishState();
+      } catch (error) {
+        console.error("Could not acknowledge the restart:", error);
+      }
+    }
+  }
 }
 
 async function openWindow() {
@@ -439,7 +493,17 @@ async function openWindow() {
       const updated = await window.suite.installed(entry.id, "0.4.0");
       const settings = await window.suite.settings("automaticChecks", false);
       const startup = await window.suite.settings("startup", false);
-      return document.querySelector("#update-all").disabled &&
+      const approvalNote = document.querySelector("#approval-note");
+      const approvalDialog = document.querySelector("#approval-dialog");
+      if (initial.platform === "mac") {
+        document.querySelector("#approval-help").click();
+      }
+      const approvalGuideWorks = initial.platform === "mac"
+        ? !approvalNote.hidden && approvalDialog.open && approvalDialog.textContent.includes("Open Anyway")
+        : approvalNote.hidden && !approvalDialog.open;
+      if (approvalDialog.open) approvalDialog.close();
+      const versionShown = document.querySelector(".brand #build").textContent === "Version " + initial.version;
+      return approvalGuideWorks && versionShown && document.querySelector("#update-all").disabled &&
         initial.entries.length === 19 && initial.settings.startup && initial.settings.automaticChecks &&
         !settings.settings.automaticChecks && !startup.settings.startup &&
         updated.entries.find((app) => app.id === entry.id).installed === "0.4.0";
