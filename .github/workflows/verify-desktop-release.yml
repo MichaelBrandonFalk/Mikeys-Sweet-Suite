@@ -90,6 +90,8 @@ jobs:
           apt-get install -y "./$package"
           test "$(dpkg-query -W -f='${Version}' "$package_id")" = "$RELEASE_VERSION"
           useradd -m suite-test
+          runuser -u suite-test -- mkdir -p /home/suite-test/Downloads /home/suite-test/.config
+          printf '%s\n' 'XDG_DOWNLOAD_DIR="$HOME/Downloads"' > /home/suite-test/.config/user-dirs.dirs
           for mode in window background; do
             # The CI container blocks Chromium's namespace sandbox. Keep this flag in the test only.
             args=(--no-sandbox --self-test)
