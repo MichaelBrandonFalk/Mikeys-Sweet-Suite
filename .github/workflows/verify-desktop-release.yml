@@ -18,6 +18,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Verify the published Windows installer
         shell: pwsh
         env:
@@ -43,6 +47,12 @@ jobs:
             $app = Start-Process -FilePath $binary -ArgumentList $arguments -PassThru -Wait
             if ($app.ExitCode -ne 0) { throw "$arguments exited with $($app.ExitCode)" }
           }
+          node .github/scripts/verify-update-all.cjs "$binary"
+          if ($LASTEXITCODE -ne 0) { throw "Update All verification failed" }
+          $startup = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').PSObject.Properties.Value |
+            Where-Object { $_ -is [string] -and $_.Contains($binary) -and $_.Contains('--sweet-suite-background') }
+          if (!$startup) { throw "Windows login registration is missing" }
+          Write-Host "Windows login registration verified"
 
   mint:
     runs-on: ubuntu-22.04
@@ -59,6 +69,10 @@ jobs:
     container:
       image: ${{ matrix.image }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Verify the published Linux package
         shell: bash
         run: |
@@ -82,3 +96,7 @@ jobs:
             if [ "$mode" = background ]; then args+=(--sweet-suite-background); fi
             runuser -u suite-test -- xvfb-run -a dbus-run-session -- mikeys-sweet-suite "${args[@]}"
           done
+          chmod -R a+rX "$GITHUB_WORKSPACE/.github/scripts" "$GITHUB_WORKSPACE/desktop"
+          runuser -u suite-test -- xvfb-run -a dbus-run-session -- "$(command -v node)" \
+            "$GITHUB_WORKSPACE/.github/scripts/verify-update-all.cjs" "$(command -v mikeys-sweet-suite)" --no-sandbox
+          grep -F -- '--sweet-suite-background' /home/suite-test/.config/autostart/mikeys-sweet-suite.desktop
