@@ -302,6 +302,7 @@ async function runInstallQueue(id) {
         failed++;
         reportInstall(entry.id, "Failed · " + error.message);
       }
+      publishState();
     }
     await scan();
     if (failed) return `Queue finished with ${failed} failed. See the app status for details.`;
