@@ -5,8 +5,14 @@ const { tmpdir } = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { downloadVerified, installMacRelease, versionedFilename } = require("./install.cjs");
+const { downloadVerified, findLinuxDesktopFile, installMacRelease, versionedFilename } = require("./install.cjs");
 const { readMacBundle } = require("./discovery.cjs");
+
+test("recognizes Linux launchers with a space in the desktop file name", () => {
+  const launcher = "/usr/share/applications/Little Brain.desktop";
+  assert.equal(findLinuxDesktopFile(`/usr/bin/little-brain\n${launcher}\n`), launcher);
+  assert.equal(findLinuxDesktopFile("/usr/share/applications/nested/Little Brain.desktop\n"), "");
+});
 
 test("keeps existing version labels and adds missing versions before the full extension", () => {
   assert.equal(versionedFilename({ name: "HISTI.V1_10.macOS.zip", format: "zip" }, "1.10.0"), "HISTI.V1_10.macOS.zip");

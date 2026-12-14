@@ -1,6 +1,6 @@
 const { createHash } = require("node:crypto");
 const { createWriteStream } = require("node:fs");
-const { lstat, mkdir, mkdtemp, readdir, rename, rm, rmdir, writeFile } = require("node:fs/promises");
+const { access, lstat, mkdir, mkdtemp, readdir, rename, rm, rmdir, writeFile } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const { Readable, Transform } = require("node:stream");
@@ -243,7 +243,33 @@ async function installMacRelease(file, entry, version, installed, applications =
 async function linuxDesktopFile(packageName) {
   if (!/^[a-z0-9][a-z0-9+.-]+$/.test(packageName ?? "")) return "";
   const { stdout } = await exec("/usr/bin/dpkg-query", ["-L", packageName], { timeout: 5000 });
-  return stdout.split("\n").find((file) => /^\/usr\/share\/applications\/[\w.+-]+\.desktop$/.test(file)) ?? "";
+  return findLinuxDesktopFile(stdout);
 }
 
-module.exports = { downloadVerified, markInternetDownload, linuxDesktopFile, versionedFilename, installMacRelease };
+async function installLinuxDeb(file) {
+  const apt = "/usr/bin/apt-get";
+  const authorize = "/usr/bin/pkexec";
+  try {
+    await Promise.all([access(apt), access(authorize)]);
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+
+  try {
+    await exec(authorize, ["--disable-internal-agent", apt, "--assume-yes", "--no-remove", "install", file]);
+  } catch (error) {
+    if (error.code === 126) throw Error("Administrator approval was canceled. The package is in Downloads.");
+    if (error.code === 127) throw Error("Administrator approval is unavailable. The package is in Downloads.");
+    const reason = error.stderr?.split("\n").find((line) => line.startsWith("E: "))?.slice(3).trim();
+    throw Error(reason || "APT could not install the package. The package is in Downloads.");
+  }
+  return true;
+}
+
+function findLinuxDesktopFile(packageFiles) {
+  return packageFiles.split("\n").find((file) => /^\/usr\/share\/applications\/[\w.+ -]+\.desktop$/.test(file)) ?? "";
+}
+
+module.exports = { downloadVerified, markInternetDownload, linuxDesktopFile, findLinuxDesktopFile, versionedFilename,
+  installLinuxDeb, installMacRelease };

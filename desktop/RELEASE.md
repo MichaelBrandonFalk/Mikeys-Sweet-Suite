@@ -16,4 +16,6 @@ Launch at login and automatic update checks are enabled by default. Login launch
 
 **Update All** queues verified updates and shows download progress and the result on each app. Downloaded filenames include the release version. On Mac, Sweet Suite installs matching apps from verified DMG, ZIP, and tar.gz downloads into /Applications. It checks the app's identity and version and verifies signatures when present. Installed bundles retain download quarantine, and macOS checks them on first launch. Installer packages use the macOS installer.
 
+On Linux Mint, Sweet Suite installs verified DEB packages with APT after you approve the system administrator prompt. It waits for each installation and reads the installed version before moving to the next update. On systems without APT or PolicyKit, Sweet Suite opens the package with the desktop's installer.
+
 Sweet Suite shows macOS approval instructions before installing or updating. Use **How to open an app** in the library to see them again. If Sweet Suite closes during an update and stays closed, open it from Finder's Applications folder. If macOS can't verify the developer and you trust the source, follow [Apple's instructions for Open Anyway](https://support.apple.com/en-us/102445).

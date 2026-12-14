@@ -9,7 +9,8 @@ const catalog = require("./catalog.json");
 const { projectRelease, releaseForApp, latestDesktopRelease, newerVersion, selectAsset, versionParts } = require("./releases.cjs");
 const { discover } = require("./discovery.cjs");
 const { configureStartup, startsInBackground, backgroundFlag } = require("./startup.cjs");
-const { downloadVerified, markInternetDownload, linuxDesktopFile, versionedFilename, installMacRelease } = require("./install.cjs");
+const { downloadVerified, markInternetDownload, linuxDesktopFile, versionedFilename,
+  installLinuxDeb, installMacRelease } = require("./install.cjs");
 const { prepareMacUpdate, startMacUpdate } = require("./self-update.cjs");
 const exec = promisify(execFile);
 
@@ -250,6 +251,17 @@ async function installApp(entry) {
       await installMacRelease(file, entry, version, installed);
       return "Installed in Applications · macOS may ask for approval on first open";
     }
+    if (platform === "linux" && asset.format === "deb") {
+      reportInstall(entry.id, "Installing · approve the administrator prompt if shown");
+      if (await installLinuxDeb(file)) {
+        await scan();
+        const current = detected[entry.id]?.version;
+        if (!current || newerVersion(version, current)) {
+          throw Error(`APT completed, but Sweet Suite could not confirm ${entry.name} ${version} is installed.`);
+        }
+        return `Installed ${current}`;
+      }
+    }
     if (["exe", "msi", "deb", "pkg"].includes(asset.format)) {
       reportInstall(entry.id, "Opening system installer");
       try {
@@ -292,8 +304,9 @@ async function runInstallQueue(id) {
       }
     }
     await scan();
-    return failed ? `Queue finished with ${failed} failed. See the app status for details.`
-      : "Queue finished. Review any packages marked Ready.";
+    if (failed) return `Queue finished with ${failed} failed. See the app status for details.`;
+    return entries.some((entry) => installProgress[entry.id]?.label.startsWith("Ready"))
+      ? "Queue finished. Review any packages marked Ready." : "Queue finished. See the app status for details.";
   } finally {
     installing = false;
     publishState();
