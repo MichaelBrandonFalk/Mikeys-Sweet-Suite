@@ -84,7 +84,7 @@ $roots = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
 ConvertTo-Json -Compress -InputObject @(Get-ItemProperty $roots -ErrorAction SilentlyContinue |
   Where-Object DisplayName | Select-Object DisplayName,DisplayVersion,DisplayIcon)`;
   const { stdout } = await exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command],
-    { windowsHide: true, timeout: 10000, maxBuffer: 4 * 1024 * 1024 });
+    { windowsHide: true, timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
   return JSON.parse(stdout).map(({ DisplayName, DisplayVersion, DisplayIcon }) => {
     const target = typeof DisplayIcon === "string" ? DisplayIcon.trim().replace(/,-?\d+$/, "").replace(/^"|"$/g, "") : "";
     const launchPath = /^[a-z]:\\.+\.exe$/i.test(target) && !/unins|setup|update\.exe$/i.test(path.basename(target)) ? target : "";
