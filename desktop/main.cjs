@@ -38,6 +38,7 @@ let selfUpdating = false;
 let selfUpdateProgress = "";
 let selfUpdateStatus = "";
 const installProgress = {};
+const pendingInstallVersions = new Map();
 let tray;
 let timer;
 let quitting = false;
@@ -92,6 +93,13 @@ async function scan() {
         }));
       }
       detected = result;
+      for (const [id, expected] of pendingInstallVersions) {
+        const current = detected[id]?.version;
+        if (current && !newerVersion(expected, current)) {
+          pendingInstallVersions.delete(id);
+          reportInstall(id, `Installed ${current}`);
+        }
+      }
       discoveryError = "";
     }, () => {
       discoveryError = "Could not read the installed-app inventory.";
@@ -266,6 +274,7 @@ async function installApp(entry) {
       reportInstall(entry.id, "Opening system installer");
       try {
         await openPath(file);
+        pendingInstallVersions.set(entry.id, version);
         return platform === "mac" ? "Ready · finish in the system window and move the app to Applications if prompted"
           : "Ready · finish in the system installer";
       } catch {
@@ -292,7 +301,10 @@ async function runInstallQueue(id) {
     await scan();
     const entries = id ? [findEntry(id)] : view().entries.filter((entry) => entry.update && entry.canInstall);
     if (!entries.length) return "No verified app updates are available.";
-    for (const entry of entries) reportInstall(entry.id, "Queued");
+    for (const entry of entries) {
+      pendingInstallVersions.delete(entry.id);
+      reportInstall(entry.id, "Queued");
+    }
     publishState();
     let failed = 0;
     for (const entry of entries) {
