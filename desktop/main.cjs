@@ -501,6 +501,7 @@ async function openWindow() {
     const passed = await window.webContents.executeJavaScript(`(async () => {
       const initial = await window.suite.view();
       const entry = initial.entries.find((app) => app.id === "little-brain");
+      const stayAwake = initial.entries.find((app) => app.id === "stay-awake");
       const updated = await window.suite.installed(entry.id, "0.4.0");
       const settings = await window.suite.settings("automaticChecks", false);
       const startup = await window.suite.settings("startup", false);
@@ -515,7 +516,9 @@ async function openWindow() {
       if (approvalDialog.open) approvalDialog.close();
       const versionShown = document.querySelector(".brand #build").textContent === "Version " + initial.version;
       return approvalGuideWorks && versionShown && document.querySelector("#update-all").disabled &&
-        initial.entries.length === 19 && initial.settings.startup && initial.settings.automaticChecks &&
+        initial.entries.length === ${catalog.length} && stayAwake?.platforms.join() === "mac" &&
+        stayAwake.icon === "suite-assets://icons/stay-awake.png" &&
+        initial.settings.startup && initial.settings.automaticChecks &&
         !settings.settings.automaticChecks && !startup.settings.startup &&
         updated.entries.find((app) => app.id === entry.id).installed === "0.4.0";
     })()`);
