@@ -33,12 +33,17 @@ function matchInventory(records, catalog, platform) {
     .flatMap((entry) => [entry.name, entry.id, entry.repo, ...(aliases[entry.id] ?? [])]
       .filter(Boolean).map((name) => [normalize(name), entry.id])));
   const detected = {};
+  const bundleIds = new Map(platform === "mac" ? catalog.filter((entry) => entry.macBundleId)
+    .map((entry) => [entry.macBundleId, entry.id]) : []);
+  const strictIds = new Set(bundleIds.values());
   for (const record of records) {
     const labels = [record.name, record.displayName, record.identifier].filter(Boolean);
     const exactId = labels.map((label) => names.get(normalize(label.replace(/\.app$/i, "")))).find(Boolean);
     const versioned = labels.map(splitName).find(([name, version]) => version &&
       names.has(normalize(name)) && (!exactId || names.get(normalize(name)) === exactId));
-    const id = exactId || (versioned && names.get(normalize(versioned[0])));
+    const bundleMatch = bundleIds.get(record.identifier);
+    const id = bundleMatch || exactId || (versioned && names.get(normalize(versioned[0])));
+    if (strictIds.has(id) && !bundleMatch) continue;
     if (!id) continue;
     const rawVersion = String(record.version ?? "").trim().replace(/^\d+:/, "").replace(/-[0-9][\w.+~]*$/, "");
     const metadataVersion = versionParts(rawVersion)?.some(Boolean) ? rawVersion : "";

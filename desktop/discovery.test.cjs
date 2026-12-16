@@ -27,3 +27,11 @@ test("recognizes Windows installer records and Linux packages without inventing 
   assert.equal(matchInventory([{ name: "description-shortener-desktop", version: "1:1.5.0-1" }], catalog, "linux")["description-shortener"].version, "1.5.0");
   assert.equal(matchInventory([{ name: "Little Brain", version: "" }], catalog, "windows")["little-brain"].version, "");
 });
+
+test("matches Stay Awake by its macOS bundle ID and rejects a same-name bundle", () => {
+  const record = { name: "Stay Awake.app", version: "1.0.0", launchPath: "/Applications/Stay Awake.app" };
+  assert.equal(matchInventory([record], catalog, "mac")["stay-awake"], undefined);
+  record.identifier = "com.michaelbrandonfalk.stay-awake";
+  assert.equal(matchInventory([record], catalog, "mac")["stay-awake"].launchPath, record.launchPath);
+  assert.equal(matchInventory([record], catalog, "windows")["stay-awake"], undefined);
+});

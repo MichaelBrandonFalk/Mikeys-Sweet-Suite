@@ -1,7 +1,7 @@
 const { createHash } = require("node:crypto");
 const { createWriteStream } = require("node:fs");
 const { access, lstat, mkdir, mkdtemp, readdir, rename, rm, rmdir, writeFile } = require("node:fs/promises");
-const { tmpdir } = require("node:os");
+const { homedir, tmpdir } = require("node:os");
 const path = require("node:path");
 const { Readable, Transform } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
@@ -222,6 +222,10 @@ async function installMacArchive(file, identify, confirmTarget, applications = "
 }
 
 async function installMacRelease(file, entry, version, installed, applications = "/Applications") {
+  const userApplications = path.join(homedir(), "Applications");
+  if (applications === "/Applications" && installed?.launchPath?.startsWith(userApplications + path.sep)) {
+    applications = userApplications;
+  }
   return installMacArchive(file, async (bundle) => {
     const info = await readMacBundle(bundle);
     const match = info && matchInventory([info], [entry], "mac")[entry.id];

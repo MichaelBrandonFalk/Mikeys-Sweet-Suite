@@ -97,7 +97,7 @@ function card(entry) {
     icon.setAttribute("aria-hidden", "true");
   }
   const details = element("div");
-  const info = entry.platforms.map((item) => names[item]);
+  const info = entry.platforms.map((item) => item === "mac" && entry.macPlatformLabel ? entry.macPlatformLabel : names[item]);
   if (entry.latest) info.push("Latest " + entry.latest);
   if (entry.detected) info.push(entry.installed ? "Installed " + entry.installed : "Installed · version unknown");
   else if (entry.installed) info.push("Tracked " + entry.installed);

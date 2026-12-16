@@ -127,10 +127,12 @@ async function projectRelease(entry, platform, arch, fetchRelease = fetch) {
   } catch {
     // Older projects and unavailable manifests still use the original release feed.
   }
+  if (entry.manifestRequired) throw Error("Release manifest unavailable");
   return entry.repo ? latestRelease(entry.repo, fetchRelease) : pageRelease(entry, platform, arch, fetchRelease);
 }
 
 function releaseForApp(entry, release, platform, arch, variant = "") {
+  if (entry.manifestRequired && !release?.manifest) return { version: "", asset: null };
   if (release?.manifest) {
     const target = release.platform === platform && release.arch === arch
       ? release.editions?.[variant || "standard"] : null;
