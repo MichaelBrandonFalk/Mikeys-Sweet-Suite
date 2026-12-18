@@ -5,23 +5,29 @@ const { promisify } = require("node:util");
 const { readMacBundle } = require("./discovery.cjs");
 const { downloadVerified, markInternetDownload } = require("./install.cjs");
 const { desktopChecksum, newerVersion } = require("./releases.cjs");
+const { resolveMacBundle } = require("./startup.cjs");
 
 const exec = promisify(execFile);
 const bundleId = "com.michaelbrandonfalk.sweetsuite";
 
-async function prepareMacUpdate(release, executable, report) {
-  const target = path.resolve(path.dirname(executable), "../..");
-  const original = await lstat(target);
-  const current = await readMacBundle(target);
-  if (!target.endsWith(".app") || !original.isDirectory() || current?.identifier !== bundleId) {
-    throw Error("Open the installed copy of Sweet Suite before updating.");
+async function prepareMacUpdate(release, executable, report, applicationsFolders) {
+  const target = await resolveMacBundle(executable, applicationsFolders);
+  const original = target && await lstat(target);
+  const current = target && await readMacBundle(target);
+  if (!target?.endsWith(".app") || !original.isDirectory() || current?.identifier !== bundleId) {
+    throw Error("Move Sweet Suite to Applications, quit Sweet Suite, then open it from Applications to update.");
   }
   const version = /^desktop-v(\d+\.\d+\.\d+)$/.exec(release.version)?.[1];
   if (!version || !newerVersion(version, current.version) ||
       release.asset.name !== `Mikeys-Sweet-Suite-${version}-${process.arch}.zip`) {
     throw Error("The update package does not match this Mac.");
   }
-  const stage = await mkdtemp(path.join(path.dirname(target), ".sweet-suite-update-"));
+  const stage = await mkdtemp(path.join(path.dirname(target), ".sweet-suite-update-")).catch((error) => {
+    if (["EROFS", "EACCES", "EPERM"].includes(error.code)) {
+      throw Error("Sweet Suite cannot write to its installation folder. Move it to a writable Applications folder, then reopen it.");
+    }
+    throw error;
+  });
   try {
     const archive = path.join(stage, "update.zip");
     const sha256 = await desktopChecksum(release);

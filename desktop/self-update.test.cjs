@@ -1,15 +1,39 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { spawn, execFile } = require("node:child_process");
-const { mkdir, mkdtemp, readFile, rm, stat, writeFile } = require("node:fs/promises");
+const { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { promisify } = require("node:util");
 const { desktopChecksum } = require("./releases.cjs");
+const { prepareMacUpdate } = require("./self-update.cjs");
 
 const exec = promisify(execFile);
 const base = "https://github.com/MichaelBrandonFalk/Mikeys-Sweet-Suite/releases/download/desktop-v1.4.3/";
+
+test("Mac updater resolves a translocated app to its installed copy before staging", {
+  skip: process.platform !== "darwin",
+}, async () => {
+  const folder = await mkdtemp(path.join(tmpdir(), "suite-update-target-"));
+  const contents = path.join(folder, "Sweet Suite.app", "Contents");
+  const executable = "/private/tmp/AppTranslocation/example/d/Sweet Suite.app/Contents/MacOS/Sweet Suite";
+  const release = {
+    version: "desktop-v1.4.3",
+    asset: { name: `Mikeys-Sweet-Suite-1.4.3-${process.arch}.zip`, url: "https://example.com/wrong.zip" },
+  };
+  try {
+    await assert.rejects(prepareMacUpdate(release, executable, () => {}, [folder]), /Move Sweet Suite to Applications/);
+    await mkdir(contents, { recursive: true });
+    await writeFile(path.join(contents, "Info.plist"), `<?xml version="1.0"?>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.michaelbrandonfalk.sweetsuite</string>
+<key>CFBundleShortVersionString</key><string>1.4.2</string></dict></plist>`);
+    await assert.rejects(prepareMacUpdate(release, executable, () => {}, [folder]), /Unrecognized Sweet Suite download/);
+    assert.deepEqual(await readdir(folder), ["Sweet Suite.app"]);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
 
 test("uses the exact release checksum and rejects a checksum from a different tag", async () => {
   const name = "Mikeys-Sweet-Suite-1.4.3-arm64.zip";

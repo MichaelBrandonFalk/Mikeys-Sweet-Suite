@@ -35,13 +35,19 @@ function macLoginAgent(bundle) {
 }
 
 async function macLoginBundle(executable, folders = ["/Applications", path.join(homedir(), "Applications")]) {
+  const bundle = await resolveMacBundle(executable, folders);
+  if (bundle) return bundle;
+  throw Error("Move Sweet Suite to Applications before enabling Launch at login.");
+}
+
+async function resolveMacBundle(executable, folders = ["/Applications", path.join(homedir(), "Applications")]) {
   const bundle = path.resolve(path.dirname(executable), "../..");
   if (!bundle.includes("/AppTranslocation/")) return bundle;
   for (const folder of folders) {
     const installed = path.join(folder, path.basename(bundle));
     if ((await readMacBundle(installed))?.identifier === macBundleId) return installed;
   }
-  throw Error("Move Sweet Suite to Applications before enabling Launch at login.");
+  return null;
 }
 
 async function configureStartup(app, enabled) {
@@ -63,4 +69,4 @@ async function configureStartup(app, enabled) {
     `[Desktop Entry]\nType=Application\nName=Mikey's Sweet Suite\nExec="${executable}" ${backgroundFlag}\nTerminal=false\n`);
 }
 
-module.exports = { configureStartup, startsInBackground, backgroundFlag, macLoginAgent, macLoginBundle };
+module.exports = { configureStartup, startsInBackground, backgroundFlag, macLoginAgent, macLoginBundle, resolveMacBundle };
