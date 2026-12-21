@@ -5,7 +5,7 @@ const { platforms, platformLabel } = require("../desktop/catalog-labels.cjs");
 
 const root = path.resolve(__dirname, "..");
 const file = path.join(root, "index.html");
-const before = readFileSync(file, "utf8");
+const before = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
 const arrow = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const linkLabels = { repo: "Open repo", profile: "Open profile" };
 const escape = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
