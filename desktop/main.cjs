@@ -6,6 +6,7 @@ const { access, mkdir, mkdtemp, rm } = require("node:fs/promises");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const catalog = require("./catalog.json");
+const { platforms: platformNames, platformLabel } = require("./catalog-labels.cjs");
 const { projectRelease, releaseForApp, latestDesktopRelease, newerVersion, selectAsset, versionParts } = require("./releases.cjs");
 const { discover } = require("./discovery.cjs");
 const { configureStartup, startsInBackground, backgroundFlag } = require("./startup.cjs");
@@ -17,7 +18,7 @@ const exec = promisify(execFile);
 const platform = { darwin: "mac", win32: "windows", linux: "linux" }[process.platform];
 const selfTest = process.argv.includes("--self-test");
 const bundledAssets = app.isPackaged ? path.join(process.resourcesPath, "suite-assets") : path.join(__dirname, "../assets");
-const assets = new Map(catalog.filter((entry) => entry.icon).map(({ icon }) => [
+const assets = new Map([...new Set(catalog.map((entry) => entry.icon ?? "github-link.svg"))].map((icon) => [
   `suite-assets://icons/${icon}`, path.join(bundledAssets, "icons", icon),
 ]));
 assets.set("suite-assets://icons/sweet-suite.png", path.join(bundledAssets, "icons", "sweet-suite.png"));
@@ -62,7 +63,8 @@ function view() {
     const comparable = installed && latest && (!entry.direct || asset || release.assets.length === 0);
     return {
       ...entry,
-      icon: entry.icon ? `suite-assets://icons/${entry.icon}` : null,
+      icon: `suite-assets://icons/${entry.icon ?? "github-link.svg"}`,
+      platformLabels: entry.platforms.map((platform) => platformLabel(entry, platform)),
       latest,
       installed,
       detected: Boolean(found),
@@ -75,7 +77,7 @@ function view() {
     };
   });
   const desktopVersion = app.getVersion();
-  return { entries, platform, arch: process.arch, checked: state.checked, installing, installProgress,
+  return { entries, platform, platformName: platformNames[platform], arch: process.arch, checked: state.checked, installing, installProgress,
     canSelfUpdate: platform === "mac" && app.isPackaged,
     selfUpdating, selfUpdateProgress, selfUpdateStatus,
     error: [checkError, discoveryError, startupError].filter(Boolean).join(" "),
@@ -497,6 +499,27 @@ async function openWindow() {
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   await window.loadURL(pathToFileURL(path.join(__dirname, "ui/index.html")).href);
   if (selfTest) {
+    const catalogWorks = await window.webContents.executeJavaScript(`(async () => {
+      const library = document.querySelector("#library");
+      const initial = await window.suite.scan();
+      const search = document.querySelector("#search");
+      const platform = document.querySelector("#platform");
+      const matches = () => Array.from(library.querySelectorAll(".entry"), (entry) => entry.dataset.appId);
+      search.value = "Iconik Lite";
+      search.dispatchEvent(new Event("input"));
+      const lite = library.querySelector(".entry");
+      if (matches().join() !== "te-tool-iconik-lite-version" || lite.querySelector(".edition")?.textContent !== "Lite") return false;
+      platform.value = "windows";
+      platform.dispatchEvent(new Event("change"));
+      if (matches().length) return false;
+      platform.value = "";
+      search.value = "";
+      search.dispatchEvent(new Event("input"));
+      const icons = [...library.querySelectorAll(".app-icon")];
+      return icons.length === initial.entries.length && (await Promise.all(icons.map(async (icon) => {
+        try { await icon.decode(); return icon.naturalWidth > 0; } catch { return false; }
+      }))).every(Boolean);
+    })()`);
     await window.webContents.executeJavaScript(`document.querySelector('[data-view="updates"]').click()`);
     const passed = await window.webContents.executeJavaScript(`(async () => {
       const initial = await window.suite.view();
@@ -522,8 +545,8 @@ async function openWindow() {
         !settings.settings.automaticChecks && !startup.settings.startup &&
         updated.entries.find((app) => app.id === entry.id).installed === "0.4.0";
     })()`);
-    console.log(passed ? "Sweet Suite packaged smoke test passed" : "Sweet Suite smoke test failed");
-    app.exit(passed ? 0 : 1);
+    console.log(passed && catalogWorks ? "Sweet Suite packaged smoke test passed" : "Sweet Suite smoke test failed");
+    app.exit(passed && catalogWorks ? 0 : 1);
   }
 }
 

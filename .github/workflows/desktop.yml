@@ -31,6 +31,7 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci --no-audit
       - run: npm test
+      - run: node ../scripts/render-catalog.cjs --check
       - run: npm run dist -- ${{ matrix.target }}
       - name: Smoke-test packaged macOS app
         if: runner.os == 'macOS'

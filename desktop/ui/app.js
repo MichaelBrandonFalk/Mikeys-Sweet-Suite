@@ -9,7 +9,6 @@ const selfUpdateStatus = document.querySelector("#self-update-status");
 const approvalDialog = document.querySelector("#approval-dialog");
 const dialog = document.querySelector("#version-dialog");
 const versionField = document.querySelector("#version");
-const names = { mac: "macOS", windows: "Windows", linux: "Linux", web: "Web" };
 let state;
 let selected = "apps";
 let editing;
@@ -89,21 +88,20 @@ function action(label, callback, primary = false) {
 
 function card(entry) {
   const row = element("article", "", "entry");
-  const icon = element(entry.icon ? "img" : "span", entry.icon ? "" : "GH", "app-icon");
-  if (entry.icon) {
-    icon.src = entry.icon;
-    icon.alt = "";
-  } else {
-    icon.setAttribute("aria-hidden", "true");
-  }
+  row.dataset.appId = entry.id;
+  const icon = element("img", "", "app-icon");
+  icon.src = entry.icon;
+  icon.alt = "";
   const details = element("div");
-  const info = entry.platforms.map((item) => item === "mac" && entry.macPlatformLabel ? entry.macPlatformLabel : names[item]);
+  const info = [...entry.platformLabels];
   if (entry.latest) info.push("Latest " + entry.latest);
   if (entry.detected) info.push(entry.installed ? "Installed " + entry.installed : "Installed · version unknown");
   else if (entry.installed) info.push("Tracked " + entry.installed);
   if (entry.update) info.push("Update available");
   if (entry.current) info.push("Up to date");
-  details.append(element("h2", entry.name), element("p", entry.description, "description"),
+  const heading = element("h2", entry.name);
+  if (entry.badge === "Lite") heading.append(element("span", "Lite", "edition"));
+  details.append(heading, element("p", entry.description, "description"),
     element("p", info.join(" · "), "metadata"));
   const progress = element("div", "", "install-progress");
   progress.id = "progress-" + entry.id;
@@ -123,7 +121,8 @@ function card(entry) {
       if (await showApprovalGuide("Download")) await window.suite.open(entry.id, "download");
     }));
   }
-  actions.append(action("Project site", () => window.suite.open(entry.id, "site"), !actions.childElementCount));
+  const siteLabel = { repo: "Open repo", profile: "Open profile" }[entry.linkKind] ?? "Open site";
+  actions.append(action(siteLabel, () => window.suite.open(entry.id, "site"), !actions.childElementCount));
   if (entry.platforms.includes(state.platform) && (!entry.detected || !entry.installed || entry.manual)) {
     actions.append(action(entry.installed ? "Edit version" : "Track version", () => {
       editing = entry;
@@ -161,7 +160,7 @@ function render() {
   document.querySelector("#approval-note").hidden = state.platform !== "mac";
   const build = document.querySelector("#build");
   build.textContent = `Version ${state.version}`;
-  build.title = `${names[state.platform]} · ${state.arch}`;
+  build.title = `${state.platformName} · ${state.arch}`;
   const emptyMessage = search.value.trim() || platform.value ? "No matching apps." :
     selected === "updates" ? "No app updates found." : "No installed Sweet Suite apps found.";
   library.replaceChildren(...(entries.length ? entries.map(card) : [element("p", emptyMessage, "empty")]));

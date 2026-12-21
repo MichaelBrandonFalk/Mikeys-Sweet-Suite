@@ -2,29 +2,9 @@
 
 A public GitHub Pages landing page for Michael Brandon Falk's other public GitHub Pages tools and download hubs.
 
-## Included links
-
-- Ultimate Avail Maker
-- Name Everything Better
-- Description Shortener
-- Subtitle Converter
-- Find That Text
-- S3 Organizer Downloads
-- Cuss Buster 2000
-- TE Tool Downloads
-- TE Tool - Iconik Lite Version
-- Local File Renamer
-- Rally Connect Input CSV Maker Lite
-- HISTI
-- Iconik Locator
-- ElevenLabs Lite Caption Maker
-- GitHub Snapshot Backup Lite
-- Little Brain
-- Amazon Carousel Updater
-
 ## GitHub Pages
 
-This repo is designed to publish from the `main` branch at the repository root.
+GitHub Pages serves the root of `main`. Edit `desktop/catalog.json` to update the shared directory and desktop catalog. Run `node scripts/render-catalog.cjs` and commit the generated `index.html` along with the catalog changes. The generated cards and Recently added links work without JavaScript.
 
 ## Desktop app
 
