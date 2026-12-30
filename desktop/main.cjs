@@ -7,7 +7,7 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const catalog = require("./catalog.json");
 const { platforms: platformNames, platformLabel } = require("./catalog-labels.cjs");
-const { projectRelease, releaseForApp, latestDesktopRelease, newerVersion, selectAsset, versionParts } = require("./releases.cjs");
+const { releaseSources, projectRelease, releaseForApp, latestDesktopRelease, newerVersion, selectAsset, versionParts } = require("./releases.cjs");
 const { discover } = require("./discovery.cjs");
 const { configureStartup, startsInBackground, backgroundFlag } = require("./startup.cjs");
 const { downloadVerified, markInternetDownload, linuxDesktopFile, versionedFilename,
@@ -46,7 +46,6 @@ let quitting = false;
 let opening;
 let ready = false;
 let showRequested = false;
-const pageSources = new Set(["s3-organizer", "rally-connect-input-csv-maker-lite-downloads"]);
 
 function saveState() {
   writeFileSync(stateFile + ".tmp", JSON.stringify(state), { mode: 0o600 });
@@ -60,7 +59,7 @@ function view() {
     const tracked = state.installed[entry.id] ?? "";
     const installed = found?.version || tracked;
     const { version: latest, asset } = releaseForApp(entry, release, platform, process.arch, found?.variant);
-    const comparable = installed && latest && (!entry.direct || asset || release.assets.length === 0);
+    const comparable = installed && latest && (!entry.direct || asset || release.assets?.length === 0);
     return {
       ...entry,
       icon: `suite-assets://icons/${entry.icon ?? "github-link.svg"}`,
@@ -117,7 +116,7 @@ async function refresh() {
   if (Date.now() - lastAttempt < 60000) return view();
   lastAttempt = Date.now();
   checking = (async () => {
-    const sources = catalog.filter((entry) => entry.repo || pageSources.has(entry.id));
+    const sources = releaseSources(catalog);
     const [desktop, ...results] = await Promise.allSettled([
       latestDesktopRelease(platform, process.arch),
       ...sources.map(async (entry) => {
@@ -343,6 +342,16 @@ async function launch() {
   }
   state = { installed: {}, releases: {}, checked: 0, desktopRelease: null,
     settings: { startup: true, automaticChecks: true } };
+  if (selfTest) {
+    const gracenote = catalog.find((entry) => entry.id === "gracenote-episode-lookup");
+    if (!releaseSources(catalog).includes(gracenote)) throw Error("Gracenote is missing from the update scan");
+    state.releases[gracenote.id] = await projectRelease(gracenote, platform, process.arch, async () => Response.json({
+      schemaVersion: 1, appId: gracenote.id, name: gracenote.name, downloads: [{
+        version: "2.0.3", os: "macos", arch: "arm64", format: "zip", sha256: "a".repeat(64),
+        url: "https://github.com/MichaelBrandonFalk/Gracenote-Lookup-Episodes/releases/download/v2.0.3/Gracenote_Episode_Lookup_v2.0.3_macOS_arm64.zip",
+      }],
+    }));
+  }
   if (!selfTest) {
     try {
       const stored = JSON.parse(readFileSync(stateFile, "utf8"));
@@ -505,6 +514,34 @@ async function openWindow() {
       const search = document.querySelector("#search");
       const platform = document.querySelector("#platform");
       const matches = () => Array.from(library.querySelectorAll(".entry"), (entry) => entry.dataset.appId);
+      const gracenote = initial.entries.find((entry) => entry.id === "gracenote-episode-lookup");
+      const compatible = initial.platform === "mac" && initial.arch === "arm64";
+      if (!gracenote || gracenote.canInstall !== compatible) return false;
+      search.value = "Gracenote";
+      search.dispatchEvent(new Event("input"));
+      if (matches().join() !== gracenote.id) return false;
+      const buttons = () => [...library.querySelectorAll(".actions button")];
+      const action = (text) => buttons().find((button) => button.textContent === text);
+      if (Boolean(action("Install")) !== compatible) return false;
+      if (compatible) {
+        const versionDialog = document.querySelector("#version-dialog");
+        const waitFor = async (predicate) => {
+          for (let attempt = 0; attempt < 100; attempt++) {
+            if (predicate()) return true;
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+          return false;
+        };
+        action("Track version").click();
+        document.querySelector("#version").value = "2.0.2";
+        versionDialog.close("save");
+        if (!await waitFor(() => action("Update"))) return false;
+        const update = (await window.suite.view()).entries.find((entry) => entry.id === gracenote.id);
+        if (!update.update || !update.canInstall || update.latest !== "2.0.3") return false;
+        action("Edit version").click();
+        versionDialog.close("remove");
+        if (!await waitFor(() => action("Install") && !action("Update"))) return false;
+      }
       search.value = "Iconik Lite";
       search.dispatchEvent(new Event("input"));
       const lite = library.querySelector(".entry");

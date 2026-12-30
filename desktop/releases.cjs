@@ -1,5 +1,10 @@
 const OWNER = "MichaelBrandonFalk";
 
+function releaseSources(catalog) {
+  const pageSources = new Set(["s3-organizer", "rally-connect-input-csv-maker-lite-downloads"]);
+  return catalog.filter((entry) => entry.repo || entry.manifestRequired || pageSources.has(entry.id));
+}
+
 function versionParts(tag) {
   const match = /^(?:desktop-)?v?(\d+(?:[._]\d+){1,3})$/i.exec(tag ?? "");
   return match?.[1].split(/[._]/).map(Number);
@@ -230,4 +235,4 @@ async function desktopChecksum(release, fetchChecksum = fetch) {
   throw Error("No checksum matches the update package.");
 }
 
-module.exports = { latestRelease, latestDesktopRelease, desktopChecksum, pageRelease, projectRelease, releaseForApp, newerVersion, selectAsset, versionParts };
+module.exports = { releaseSources, latestRelease, latestDesktopRelease, desktopChecksum, pageRelease, projectRelease, releaseForApp, newerVersion, selectAsset, versionParts };

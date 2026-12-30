@@ -1,5 +1,7 @@
 # Sweet Suite Desktop
 
+Version 1.4.13 adds Gracenote Episode Lookup to the desktop library and its automatic update scan. On Apple Silicon macOS, its verified manifest enables Install and Update for version 2.0.3. The card retains its Alpha Testing label and macOS 13+/Chrome requirements. Existing Gracenote bundle IDs, settings and macOS approval behavior are preserved.
+
 On macOS, **Update & Restart** verifies the new Sweet Suite package, closes the app, replaces it in place, and asks macOS to reopen it. The first upgrade to a version with this feature still uses the existing install flow. macOS may ask for first-launch approval. Windows and Linux continue to use their platform installers.
 
 The Installed view detects apps from macOS Applications folders, the Windows installed-app registry, and Linux Mint's dpkg database. Portable apps outside those sources can still be tracked manually. The Updates view compares installed versions with available releases, including Sweet Suite itself.

@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { latestRelease, latestDesktopRelease, pageRelease, projectRelease, releaseForApp, newerVersion, selectAsset } = require("./releases.cjs");
+const { releaseSources, latestRelease, latestDesktopRelease, pageRelease, projectRelease, releaseForApp, newerVersion, selectAsset } = require("./releases.cjs");
+const catalog = require("./catalog.json");
 
 const project = { repo: "example", direct: true };
 const packageAsset = (name) => ({
@@ -93,4 +94,36 @@ test("falls back for missing manifests and respects explicit platform coverage",
   }));
   assert.equal(manifest.manifest, true);
   assert.equal(releaseForApp(entry, manifest, "mac", "arm64").asset, null);
+});
+
+test("the bundled Gracenote card participates in update checks and exposes a verified Mac installer", async () => {
+  const entry = releaseSources(catalog).find((item) => item.id === "gracenote-episode-lookup");
+  assert.ok(entry, "The actual refresh scan must include the bundled Gracenote entry");
+  assert.equal(entry.repo, "Gracenote-Lookup-Episodes");
+  assert.equal(entry.manifestRequired, true);
+  assert.equal(entry.macBundleId, "com.michaelbrandonfalk.gracenote-episode-lookup");
+  assert.equal(entry.badge, "Alpha Testing");
+  const manifest = { schemaVersion: 1, appId: entry.id, name: entry.name, downloads: [{
+    version: "2.0.3", os: "macos", arch: "arm64", format: "zip", sha256: "a".repeat(64),
+    url: "https://github.com/MichaelBrandonFalk/Gracenote-Lookup-Episodes/releases/download/v2.0.3/Gracenote_Episode_Lookup_v2.0.3_macOS_arm64.zip",
+  }] };
+  const release = await projectRelease(entry, "mac", "arm64", async (url) => {
+    assert.equal(String(url), "https://michaelbrandonfalk.github.io/Gracenote-Lookup-Episodes/sweet-suite-release.json");
+    return Response.json(manifest);
+  });
+  const selected = releaseForApp(entry, release, "mac", "arm64");
+  assert.equal(selected.version, "2.0.3");
+  assert.equal(selected.asset.sha256, manifest.downloads[0].sha256);
+  assert.equal(newerVersion(selected.version, "2.0.2"), true);
+  assert.equal(newerVersion(selected.version, "2.0.3"), false);
+  for (const [platform, arch] of [["mac", "x64"], ["windows", "x64"], ["linux", "x64"]]) {
+    assert.equal(releaseForApp(entry, release, platform, arch).asset, null);
+  }
+  await assert.rejects(projectRelease(entry, "mac", "arm64", async () => new Response(null, { status: 404 })),
+    /manifest unavailable/i);
+});
+
+test("explicit manifest sources are checked even without a legacy release repository", () => {
+  const entry = { id: "manifest-only", manifestRequired: true };
+  assert.deepEqual(releaseSources([entry, { id: "web-only" }]), [entry]);
 });
