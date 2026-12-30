@@ -35,3 +35,13 @@ test("matches Stay Awake by its macOS bundle ID and rejects a same-name bundle",
   assert.equal(matchInventory([record], catalog, "mac")["stay-awake"].launchPath, record.launchPath);
   assert.equal(matchInventory([record], catalog, "windows")["stay-awake"], undefined);
 });
+
+test("discovers both old and stable Gracenote names by the preserved bundle ID", () => {
+  for (const name of ["Gracenote Episode Lookup v2.0.2.app", "Gracenote Episode Lookup.app"]) {
+    const record = { name, identifier: "com.michaelbrandonfalk.gracenote-episode-lookup", version: "2.0.3",
+      launchPath: "/Applications/" + name };
+    assert.equal(matchInventory([record], catalog, "mac")["gracenote-episode-lookup"].version, "2.0.3");
+    record.identifier = "unrelated.app";
+    assert.equal(matchInventory([record], catalog, "mac")["gracenote-episode-lookup"], undefined);
+  }
+});
