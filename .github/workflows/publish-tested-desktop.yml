@@ -1,0 +1,35 @@
+name: Publish tested desktop packages
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing desktop tag version, without desktop-v
+        required: true
+        type: string
+      build_run:
+        description: Tag build whose Intel Mac, Windows and Linux jobs passed
+        required: true
+        type: string
+      arm_sha256:
+        description: SHA-256 of the natively tested arm64 ZIP staged in a draft release
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify provenance, packages and checksums before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          BUILD_RUN: ${{ inputs.build_run }}
+          ARM_SHA256: ${{ inputs.arm_sha256 }}
+        run: python scripts/publish-tested-desktop.py
